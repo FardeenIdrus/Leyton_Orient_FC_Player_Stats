@@ -178,6 +178,42 @@ def resolve_links(reports: pd.DataFrame, lookup: pd.DataFrame,
             out.at[idx, "player_id"] = pid
             out.at[idx, "link_method"] = "name+dob"
 
+    # --- tier 1b: exact date, a variant of the name (owner 2026-11-30) ---------------------
+    #
+    # "Cameron L Humphreys" (the form) is our "Cameron Humphreys" with the SAME birth date, and
+    # "Cam Humphreys" our "Cameron Humphreys" (another one, also the same date): a middle name
+    # or initial, or a short first name, broke the strict key. The date must still match
+    # EXACTLY; the surname must be the same; the first names must be equal or one a short form
+    # of the other (3+ letters: Cam/Cameron, Will/William -- a lone initial is not enough);
+    # middle names are ignored. Exactly one of our players may fit, else none. Measured on the
+    # live data: 40 reports (27 players) linked, 0 ambiguous.
+    by_dob_rows: dict = {}
+    for pid, n, b in zip(ours["player_id"], ours_n, ours["birth_date"]):
+        d = _as_date(b)
+        if d is not None and n:
+            by_dob_rows.setdefault(d, []).append((pid, n))
+
+    def variant(name):
+        a = name.split()
+        if len(a) < 2:
+            return None
+        found = set()
+        for d in dobs_by_name.get(name, []):
+            for pid, n in by_dob_rows.get(d, []) if d else []:
+                b = n.split()
+                if len(b) < 2 or a[-1] != b[-1]:
+                    continue
+                f, g = a[0], b[0]
+                if f == g or (len(f) >= 3 and g.startswith(f)) or (len(g) >= 3 and f.startswith(g)):
+                    found.add(pid)
+        return found.pop() if len(found) == 1 else None
+
+    for idx in out.index[linkable & out["player_id"].isna()]:
+        pid = variant(names[idx])
+        if pid is not None:
+            out.at[idx, "player_id"] = pid
+            out.at[idx, "link_method"] = "name+dob (name variant)"
+
     # --- tier 2: tolerant date, unique name -----------------------------------------------
     #
     # Measured live: 524 of 726 reports linked, ~75 more missed purely because the sheet's

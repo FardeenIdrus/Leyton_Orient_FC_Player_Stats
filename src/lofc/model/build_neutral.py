@@ -94,6 +94,23 @@ def _league_name_index(engine, competition_id: int, season_id: int) -> dict:
     return unique_league_name_index(spine)
 
 
+def skillcorner_name_index(engine, competition_id: int, season_id: int) -> dict:
+    """Unique-name -> player_id for OUR players in this league season, for matching SkillCorner
+    (owner 2026-11-30, N32): the legacy table above holds only four English leagues for
+    2024/25-2025/26, so for 2026/27 and every other league the exact-name rescue never ran
+    (Ethan Pye). This season's squad players (impect_squad_minutes) cover every league."""
+    from lofc.model.impect_check import unique_league_name_index
+    legacy = pd.read_sql(
+        "SELECT player_id, player_name FROM player_season_metrics "
+        f"WHERE competition_id = {int(competition_id)} AND season_id = {int(season_id)}", engine)
+    squads = pd.read_sql(
+        "SELECT DISTINCT m.player_id, p.player_name FROM impect_squad_minutes m JOIN players p "
+        f"ON p.player_id = m.player_id WHERE m.competition_id = {int(competition_id)} AND m.season_id = {int(season_id)}",
+        engine)
+    spine = pd.concat([legacy, squads], ignore_index=True).drop_duplicates("player_id")
+    return unique_league_name_index(spine)
+
+
 def load_impect(engine, competition_id: int, season_id: int) -> pd.DataFrame | None:
     """Translated Impect metrics matched onto OUR player ids, or None if not pulled."""
     target = next((t for t in settings.impect_targets
@@ -130,7 +147,7 @@ def load_skillcorner(engine, competition_id: int, season_id: int) -> pd.DataFram
     physical = pd.read_parquet(skillcorner_api.physical_path(target.edition_id))
     ours = pd.read_sql("SELECT player_id, player_name, birth_date FROM players", engine)
     matched = match_to_ours(physical, ours,
-                            league_name_index=_league_name_index(engine, competition_id, season_id)
+                            league_name_index=skillcorner_name_index(engine, competition_id, season_id)
                             ).dropna(subset=["player_id_ours"])
     renames = {m.source: m.name for m in SKILLCORNER_MAP}
     # Volumes arrive per APPEARANCE; scoring compares per 90 (see skillcorner_map).

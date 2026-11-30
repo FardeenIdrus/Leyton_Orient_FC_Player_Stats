@@ -297,7 +297,7 @@ def registered_squad_frame(season_id: int, rating_season_id: int,
     return out
 
 
-def link_squad_players(squads: pd.DataFrame, engine) -> pd.Series:
+def link_squad_players(squads: pd.DataFrame, engine, season_id: int | None = None) -> pd.Series:
     """Our player_id for each Transfermarkt squad row (index-aligned), or NaN.
 
     Route 1: the Transfermarkt id. A Transfermarkt id claimed by more than one of our players
@@ -329,6 +329,33 @@ def link_squad_players(squads: pd.DataFrame, engine) -> pd.Series:
                      + pd.to_datetime(gap["date_of_birth"], errors="coerce").dt.date.astype(str))
         found = gap.merge(keyed, on="_k", how="left", suffixes=("", "_byname"))
         link.loc[unlinked, "player_id"] = found["player_id_byname"].to_numpy()
+    # Route 3 (owner 2026-11-30): same league + same CLUB + same name, when the birth dates
+    # disagree (Ethan Pye: Transfermarkt 2003-01-27, Impect 2003-11-27 -> listed twice). The
+    # name must be held by exactly one player in that club's Impect squad this season, and
+    # by one Transfermarkt row of that club; otherwise nothing is linked.
+    unlinked = link["player_id"].isna()
+    if unlinked.any() and {"competition_id", "club_name"} <= set(squads.columns):
+        from lofc.core.fixtures import same_team
+        from lofc.model.scout_report_link import _norm
+        if season_id is None:
+            from lofc.config import settings
+            season_id = settings.live_season_id
+        roster = pd.read_sql(
+            "SELECT DISTINCT m.player_id, m.competition_id, m.team_name, p.player_name FROM impect_squad_minutes m "
+            f"JOIN players p ON p.player_id = m.player_id WHERE m.season_id = {int(season_id)}", engine)
+        roster["_n"] = roster["player_name"].map(_norm)
+        sq = squads.reset_index(drop=True)
+        tm_n = sq["player_name"].map(_norm)
+        for i in link.index[unlinked]:
+            n = tm_n[i]
+            if not n or ((sq["club_name"] == sq.at[i, "club_name"]) & (tm_n == n)).sum() != 1:
+                continue
+            c = roster[(roster["competition_id"] == sq.at[i, "competition_id"]) & (roster["_n"] == n)]
+            club = sq.at[i, "club_name"]
+            c = c[c["team_name"].map(lambda t: same_team(t, club)).astype(bool)] if len(c) else c
+            ids = set(c["player_id"])
+            if len(ids) == 1:
+                link.at[i, "player_id"] = ids.pop()
     return pd.Series(link["player_id"].to_numpy(), index=squads.index)
 
 

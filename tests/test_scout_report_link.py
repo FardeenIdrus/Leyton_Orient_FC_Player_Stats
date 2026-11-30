@@ -340,3 +340,37 @@ def test_link_method_is_recorded_and_row_count_unchanged():
     assert len(out) == 3
     assert list(out["link_method"][:2]) == ["name+dob", "name+dob (tolerant: year)"]
     assert pd.isna(out["link_method"].iloc[2])
+
+
+# --- owner 2026-11-30: a middle name / initial or a short first name, same exact birth date ----
+
+def _variant_case():
+    ours = pd.DataFrame([
+        {"player_id": 29025, "player_name": "Cameron Humphreys", "birth_date": dt.date(1998, 8, 22)},
+        {"player_id": 155513, "player_name": "Cameron Humphreys", "birth_date": dt.date(2003, 10, 30)},
+        {"player_id": 167925, "player_name": "Finley Frank Barbrook", "birth_date": dt.date(2006, 1, 5)},
+        {"player_id": 1, "player_name": "Jack Smith", "birth_date": dt.date(2000, 1, 1)},
+        {"player_id": 2, "player_name": "Joe Smith", "birth_date": dt.date(2000, 1, 1)},
+        {"player_id": 3, "player_name": "Tom Brown", "birth_date": dt.date(2001, 2, 2)},
+    ])
+    lookup = pd.DataFrame([
+        {"player_name": "Cameron L Humphreys", "date_of_birth": dt.date(1998, 8, 22)},
+        {"player_name": "Cam Humphreys", "date_of_birth": dt.date(2003, 10, 30)},
+        {"player_name": "Finley Barbrook", "date_of_birth": dt.date(2006, 1, 5)},
+        {"player_name": "J Smith", "date_of_birth": dt.date(2000, 1, 1)},
+        {"player_name": "Tom Browne", "date_of_birth": dt.date(2001, 2, 2)},
+    ])
+    return ours, lookup
+
+
+def test_a_middle_initial_or_short_first_name_links_when_the_birth_date_is_exact():
+    ours, lookup = _variant_case()
+    out = resolve_links(_reports("Cameron L Humphreys", "Cam Humphreys", "Finley Barbrook"), lookup, ours)
+    assert _ids(out) == [29025, 155513, 167925]
+    assert set(out["link_method"]) == {"name+dob (name variant)"}
+
+
+def test_a_name_variant_that_fits_two_players_or_another_surname_stays_unlinked():
+    ours, lookup = _variant_case()
+    out = resolve_links(_reports("J Smith", "Tom Browne"), lookup, ours)
+    assert out["player_id"].isna().all()          # J = Jack or Joe; Browne is not Brown

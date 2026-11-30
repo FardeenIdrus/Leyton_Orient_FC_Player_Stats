@@ -207,3 +207,28 @@ def test_the_link_runs_before_the_bio_merge():
     src = inspect.getsource(registered_squad_frame)
     assert src.index("LINK FIRST") < src.index('bio = pd.read_sql'), (
         "bio is merged before the name+DOB link resolves player_id")
+
+
+def test_a_squad_row_links_by_club_and_name_when_the_birth_dates_disagree():
+    """Owner 2026-11-30: Ethan Pye was listed TWICE on Stockport's squad -- Transfermarkt has
+    him born 2003-01-27, Impect 2003-11-27, and no Transfermarkt id links him, so the
+    Transfermarkt row and our player were two entries. Route 3: same league + same club + same
+    name, held by exactly one player at that club (a club with two of the name links neither)."""
+    import pandas as pd
+    import sqlalchemy as sa
+    from sqlalchemy.pool import StaticPool
+    from lofc.core.squads import link_squad_players
+    from lofc.store.models import Base
+    e = sa.create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(e)
+    pd.DataFrame({"player_id": [2000108491, 5, 6, 7], "player_name": ["Ethan Pye", "Al Twin", "Al Twin", "Ethan Pye"],
+                  "birth_date": ["2003-11-27", "2000-01-01", "2001-01-01", "1999-01-01"]}).to_sql(
+        "players", e, if_exists="append", index=False)
+    pd.DataFrame({"player_id": [2000108491, 5, 6, 7], "competition_id": [4, 4, 4, 5], "season_id": 319,
+                  "minutes": 900.0, "impect_squad_id": [906, 906, 906, 1], "team_name": ["Stockport County"] * 3 + ["Other FC"]}).to_sql(
+        "impect_squad_minutes", e, if_exists="append", index=False)
+    squads = pd.DataFrame({"competition_id": [4, 4, 4], "club_name": ["Stockport County"] * 3,
+                           "player_name": ["Ethan Pye", "Al Twin", "Nobody Here"], "tm_player_id": [887409, 1, 2],
+                           "date_of_birth": ["2003-01-27", "2002-02-02", "2002-02-02"]})
+    got = link_squad_players(squads, e, season_id=319)
+    assert got.iloc[0] == 2000108491 and pd.isna(got.iloc[1]) and pd.isna(got.iloc[2])

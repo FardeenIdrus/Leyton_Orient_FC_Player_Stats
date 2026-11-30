@@ -261,7 +261,7 @@ def physical_games(engine, competition_id: int, season_id: int):
     league has no SkillCorner edition or the call fails (the stored physical is then kept)."""
     from lofc.config import settings
     from lofc.ingest import skillcorner_api
-    from lofc.model.build_neutral import _league_name_index
+    from lofc.model.build_neutral import skillcorner_name_index
     from lofc.model.skillcorner_check import match_to_ours
     target = next((t for t in settings.skillcorner_targets
                    if t.competition_id == competition_id and t.season_id == season_id), None)
@@ -276,7 +276,7 @@ def physical_games(engine, competition_id: int, season_id: int):
     if f.empty:
         return None
     ours = pd.read_sql("SELECT player_id, player_name, birth_date FROM players", engine)
-    m = match_to_ours(f, ours, league_name_index=_league_name_index(engine, competition_id, season_id))
+    m = match_to_ours(f, ours, league_name_index=skillcorner_name_index(engine, competition_id, season_id))
     m = m.dropna(subset=["player_id_ours"]).copy()
     m["player_id"] = m["player_id_ours"].astype("int64")
     m["match_date"] = pd.to_datetime(m["match_date"]).dt.date

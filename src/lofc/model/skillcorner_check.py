@@ -22,8 +22,23 @@ from lofc.model.valuation import _dob_name_match, _norm
 from lofc.store.load import get_engine
 
 
+LINKS_PATH = __import__("pathlib").Path(__file__).resolve().parent.parent / "reference" / "skillcorner_links.csv"
+
+
+def load_links() -> pd.DataFrame:
+    """The manual SkillCorner -> our player list (owner 2026-11-30): cases no rule can safely
+    make (a middle name, no birth date from SkillCorner, ...). Every row is checked by a person:
+    a wrong row puts one player's physical data on another."""
+    cols = ["skillcorner_player_id", "player_id"]
+    if not LINKS_PATH.exists():
+        return pd.DataFrame(columns=cols)
+    f = pd.read_csv(LINKS_PATH)
+    return f[cols].dropna().astype("int64")
+
+
 def match_to_ours(physical: pd.DataFrame, ours: pd.DataFrame,
-                  league_name_index: dict[str, int] | None = None) -> pd.DataFrame:
+                  league_name_index: dict[str, int] | None = None,
+                  links: pd.DataFrame | None = None) -> pd.DataFrame:
     """Attach our player_id to each SkillCorner row via birth date + name.
 
     SkillCorner carries its own player ids only, so matching is birth date +
@@ -41,6 +56,9 @@ def match_to_ours(physical: pd.DataFrame, ours: pd.DataFrame,
     ours["nname"] = ours["player_name"].map(_norm)   # _dob_name_match reads this
 
     result = physical.copy()
+    # SkillCorner's own id, kept (the column below becomes OURS): the manual list is keyed on it
+    if "player_id" in result.columns:
+        result["sc_player_id"] = result["player_id"]
     result["birth_date"] = pd.to_datetime(result["player_birthdate"], errors="coerce")
     result["player_id"] = pd.NA
 
@@ -61,6 +79,12 @@ def match_to_ours(physical: pd.DataFrame, ours: pd.DataFrame,
     _dob_surname_rescue(result, "player_name", by_dob, ours)
     if league_name_index:
         _exact_name_league_rescue(result, "player_name", league_name_index)
+    # the manual list wins: a person checked each row (owner 2026-11-30)
+    links = load_links() if links is None else links
+    if len(links) and "sc_player_id" in result.columns:
+        by_sc = dict(zip(links["skillcorner_player_id"].astype("int64"), links["player_id"].astype("int64")))
+        hit = result["sc_player_id"].map(lambda v: by_sc.get(int(v)) if pd.notna(v) else None)
+        result.loc[hit.notna(), "player_id"] = hit[hit.notna()]
     # keep the historic column name the callers expect
     return result.rename(columns={"player_id": "player_id_ours"})
 
