@@ -64,11 +64,14 @@ def resolve_search_target(candidates: pd.DataFrame, scorecards: pd.DataFrame,
     return row, ("ok" if rated else "not_rated")
 
 
-def search_caption(reason: str, in_view: bool, minutes=None) -> str | None:
-    """The ONE short line shown above a searched player's card, or None."""
+def search_caption(reason: str, in_view: bool, minutes=None, competition_id=None) -> str | None:
+    """The ONE short line shown above a searched player's card, or None. The minutes are his
+    league's own (450; PL2 270)."""
     if reason == "not_rated":
-        under = minutes is not None and pd.notna(minutes) and float(minutes) < 450
-        return ("Not rated: under 450 minutes" if under
+        from lofc.leagues import rank_minutes
+        need = rank_minutes(competition_id)
+        under = minutes is not None and pd.notna(minutes) and float(minutes) < need
+        return (f"Not rated: under {need} minutes" if under
                 else "Not rated: too few peers in his league and position")
     return None if in_view else NOT_IN_LIST_CAPTION
 

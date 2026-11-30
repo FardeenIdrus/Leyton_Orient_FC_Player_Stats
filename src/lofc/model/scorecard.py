@@ -427,3 +427,87 @@ def rank_in_pool(scorecards, player_id: int, competition_id: int, season_id: int
     mine = pool["player_id"] == player_id
     rank = int(ranks[mine].iloc[0]) if mine.any() else None
     return rank, len(pool)
+
+
+# ---- players under the ranking minutes (owner 2026-11-30, N32 item 2) -----------------------
+# 180+ minutes up to the ranking minutes (450; PL2 270): a score for what he has played, placed
+# AGAINST the ranked players at his position in his league -- never joining them, so no ranked
+# player's percentile or rating moves -- and never a rank. Computed live (cached by the web
+# loaders); nothing that ranks reads it.
+UNRANKED_MIN_MINUTES = 180
+
+
+def _metric_columns(df: pd.DataFrame) -> list[str]:
+    return [c for c in df.columns if c not in set(KEY) | {"rankable", "minutes", "name",
+                                                          "team_name", "player_name", "id"}]
+
+
+def unranked_percentiles(neutral: pd.DataFrame) -> pd.DataFrame:
+    """Each unranked player's (180+ minutes) percentile per metric, where his value would sit
+    among the RANKED players of his pool: mid-rank among the pool plus himself, (rank - 0.5) /
+    (n + 1), the same scale as `metric_percentiles`. Pools as `pool_assignment` (the midfield
+    fallback); a pool under MIN_PEERS_FOR_RANKING gives nothing. Lower-is-better inverted."""
+    import numpy as np
+    if "rankable" not in neutral.columns or neutral.empty:
+        return pd.DataFrame(columns=KEY).set_index(KEY)
+    ranked = _rankable(neutral)
+    mins = pd.to_numeric(neutral["minutes"], errors="coerce").fillna(0)
+    cand = neutral[(~neutral["rankable"].astype(bool)) & (mins >= UNRANKED_MIN_MINUTES)]
+    metric_cols = _metric_columns(neutral)
+    if cand.empty or ranked.empty:
+        return pd.DataFrame(columns=KEY + metric_cols).set_index(KEY)
+    pools = pool_assignment(_group_counts(ranked))
+    out = []
+    for key, rows in cand.groupby(["competition_id", "season_id", "position_group"]):
+        if key not in pools:
+            continue
+        scope, size = pools[key]
+        if size < MIN_PEERS_FOR_RANKING:
+            continue
+        comp, season, pos = key
+        same = (ranked["competition_id"] == comp) & (ranked["season_id"] == season)
+        pool = ranked[same & (ranked["position_group"].isin(MIDFIELD_POSITIONS)
+                              if scope == POOL_MIDFIELD else ranked["position_group"] == pos)]
+        res = rows[KEY].copy()
+        for m in metric_cols:
+            vals = np.sort(pd.to_numeric(pool[m], errors="coerce").dropna().to_numpy())
+            mine = pd.to_numeric(rows[m], errors="coerce").to_numpy()
+            if len(vals) == 0:
+                res[m] = np.nan
+                continue
+            below = np.searchsorted(vals, mine, side="left")
+            equal = np.searchsorted(vals, mine, side="right") - below
+            pct = ((below + (equal + 1) / 2.0) - 0.5) / (len(vals) + 1) * 100.0
+            pct = np.where(np.isnan(mine), np.nan, pct)
+            res[m] = 100.0 - pct if m in cf.LOWER_IS_BETTER else pct
+        out.append(res)
+    if not out:
+        return pd.DataFrame(columns=KEY + metric_cols).set_index(KEY)
+    return pd.concat(out, ignore_index=True).set_index(KEY)
+
+
+def unranked_scorecards(neutral: pd.DataFrame) -> pd.DataFrame:
+    """Performance / Physical / Overall for the unranked players of `unranked_percentiles`,
+    with the club's default weights (65 : 35) -- the same bands as the ranked players."""
+    pcts = unranked_percentiles(neutral)
+    mins = neutral.set_index(KEY)["minutes"] if len(neutral) else pd.Series(dtype=float)
+    rows = []
+    for key, row in pcts.iterrows():
+        player_id, competition_id, season_id, position = key
+        weights = cf.DIMENSION_WEIGHTS.get(position)
+        if not weights:
+            continue
+        bands = {}
+        perf, _, _ = _dimension_band(row, _resolved_performance(position), pw.weights_for(position, cf.DEFAULT_ARCHETYPE))
+        if perf is not None:
+            bands[cf.PERFORMANCE] = perf
+        phys_metrics = cf.PHYSICAL_METRICS.get(position, [])
+        phys = _dimension_band(row, phys_metrics)[0] if phys_metrics else None
+        if phys is not None:
+            bands[cf.PHYSICAL] = phys
+        overall, _ = _composite(bands, weights, [cf.PERFORMANCE, cf.PHYSICAL])
+        rows.append({"player_id": player_id, "competition_id": competition_id, "season_id": season_id,
+                     "position_group": position, "minutes": float(mins.get(key, float("nan"))),
+                     "performance_band": perf, "physical_band": phys, "objective_composite": overall})
+    return pd.DataFrame(rows, columns=KEY + ["minutes", "performance_band", "physical_band",
+                                             "objective_composite"])

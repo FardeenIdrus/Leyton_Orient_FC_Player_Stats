@@ -104,6 +104,19 @@ def not_scored_line(competition_id=None) -> str:
     return f"Not enough minutes yet to be scored this season ({need} needed{where})."
 
 
+def unranked_line(minutes, competition_id=None) -> str:
+    """A score for the minutes he has played, never a rank (owner 2026-11-30, N32 item 2)."""
+    from lofc.leagues import RANK_MINUTES_DEFAULT, league_name, rank_minutes
+    need = rank_minutes(competition_id)
+    where = "" if need == RANK_MINUTES_DEFAULT else f" in {league_name(int(competition_id))}"
+    return f"Based on {int(round(float(minutes)))} minutes. Not ranked ({need}+ needed{where})."
+
+
+def too_few_line() -> str:
+    from lofc.model.scorecard import UNRANKED_MIN_MINUTES
+    return f"Too few minutes to score ({UNRANKED_MIN_MINUTES} needed)."
+
+
 def thin_pool_caption(n: int) -> str:
     from lofc.model.scorecard import MIN_PEERS_FOR_RANKING
     return f"Not rated: only {n} comparable players (needs {MIN_PEERS_FOR_RANKING})"
@@ -703,6 +716,34 @@ def _season_frame(name: str, *args):
     return getattr(L, name)(*args)
 
 
+def _season_only_row(pid: int, cid: int, sid: int, cand: pd.DataFrame):
+    """One player-season with season data but no stored score, shaped like a `load_candidates`
+    row (every column the scored rows have, blank where unknown), or None."""
+    from lofc.dashboard import loaders as L
+    ident = L.load_unranked(sid)[2]
+    if ident is None or len(ident) == 0:
+        return None
+    me = ident[(ident["player_id"] == pid) & (ident["competition_id"] == cid)]
+    if me.empty:
+        return None
+    from lofc.dashboard.seasons import age_reference_date
+    from lofc.config import settings
+    out = pd.DataFrame(columns=cand.columns)
+    r = {c: float("nan") for c in cand.columns}
+    r.update(me.iloc[0].to_dict())
+    bio = pd.read_sql("SELECT player_id, birth_date, foot, contract_until, height_cm, nationality, tm_player_id "
+                      f"FROM players WHERE player_id = {int(pid)}", L.get_engine())
+    if len(bio):
+        r.update({k: v for k, v in bio.iloc[0].to_dict().items()})
+    r["league"] = L.competition_name_by_id().get(cid, "—")
+    bd = pd.to_datetime(r.get("birth_date"), errors="coerce")
+    if pd.notna(bd):
+        r["age"] = round((age_reference_date(sid, settings.live_season_id) - bd).days / 365.25, 1)
+    r["contract_until"] = pd.to_datetime(r.get("contract_until"), errors="coerce")
+    r["on_profile"] = False
+    return pd.concat([out, pd.DataFrame([r])], ignore_index=True)
+
+
 def card_row(player_id: int, competition_id: int, season_id: int, archetype: str | None = None,
              wage_multiplier: float = 1.0):
     """(row, lens, reason) -- the Series `_render_profile_body` receives, built from the same
@@ -722,7 +763,12 @@ def card_row(player_id: int, competition_id: int, season_id: int, archetype: str
     hit = cand[(cand["player_id"] == pid) & (cand["competition_id"] == cid)
                & (cand["season_id"] == sid)]
     if hit.empty:
-        return None, cf.DEFAULT_ARCHETYPE, "not_found"
+        # Not in the scored list: a player under the ranking minutes has no stored score, so
+        # his page was missing altogether (owner 2026-11-30, Ethan Ennis). Built from his
+        # season row instead; the ranking below finds nothing, so he stays "not rated".
+        hit = _season_only_row(pid, cid, sid, cand)
+        if hit is None:
+            return None, cf.DEFAULT_ARCHETYPE, "not_found"
     row = hit.iloc[0].copy()
     position = row["position_group"]
     lens = archetype if archetype in cf.archetypes_for(position) else cf.DEFAULT_ARCHETYPE
@@ -1084,6 +1130,24 @@ def build_card(engine, player_id: int, competition_id: int, season_id: int,
     # --- rating ---
     metric_values = L.load_metric_values(sid)
     sc_pcts = L.load_scorecard_percentiles(sid)
+    # Under the ranking minutes (owner 2026-11-30, N32 item 2): 180+ minutes get a score for
+    # what he has played, placed against the ranked players, never a rank; under 180, none.
+    from lofc.leagues import rank_minutes
+    unranked_note = None
+    mins_ = row.get("minutes")
+    if reason != "ok" and not _missing(mins_) and float(mins_) < rank_minutes(cid):
+        from lofc.model.scorecard import UNRANKED_MIN_MINUTES
+        if float(mins_) < UNRANKED_MIN_MINUTES:
+            unranked_note = too_few_line()
+        else:
+            u_pcts, u_scores, _ = L.load_unranked(sid)
+            mine_ = u_scores[(u_scores["player_id"] == pid) & (u_scores["competition_id"] == cid)]
+            if not mine_.empty:
+                for col in ("objective_composite", "performance_band", "physical_band"):
+                    row[col] = mine_.iloc[0][col]
+                sc_pcts = pd.concat([sc_pcts, u_pcts[(u_pcts["player_id"] == pid)
+                                                     & (u_pcts["competition_id"] == cid)]], ignore_index=True)
+                unranked_note = unranked_line(mins_, cid)
     prow = P._sc_pct_series(sc_pcts, pid, cid, sid)
     perf_metrics, _phys = P._club_metrics_for(position, lens)
     cards = ranking_for(position, lens, sid)
@@ -1104,7 +1168,7 @@ def build_card(engine, player_id: int, competition_id: int, season_id: int,
     from lofc.dashboard.search_target import search_caption
     rating = {
         "heading": f"Composite · {season_name}",
-        "sub": f"Against {pool_vs(league, position, scope, None)} · {P.RANKABLE_MINUTES}+ minutes",
+        "sub": f"Against {pool_vs(league, position, scope, None)} · {rank_minutes(cid)}+ minutes",
         "pool_tag": pool_tag(scope) if reason == "ok" else None,
         "lens": None if lens == cf.DEFAULT_ARCHETYPE else lens,
         "overall": {"label": "Composite" if lens == cf.DEFAULT_ARCHETYPE else f"Composite ({lens})",
@@ -1112,9 +1176,10 @@ def build_card(engine, player_id: int, competition_id: int, season_id: int,
                     "help": COMPOSITE_HELP},
         "performance": {"label": "Performance", "value": performance, "help": PERFORMANCE_HELP},
         "physical": {"label": "Physical", "value": physical, "help": PHYSICAL_HELP},
-        "not_rated": (None if reason == "ok" else not_rated_line(thin, position, league)
-                      if thin is not None
-                      else search_caption("not_rated", True, row.get("minutes"))),
+        "not_rated": (None if reason == "ok" else unranked_note if unranked_note
+                      else not_rated_line(thin, position, league) if thin is not None
+                      else search_caption("not_rated", True, row.get("minutes"), cid)),
+        "unranked": bool(unranked_note) and unranked_note != too_few_line(),
         "money": money_block(row, show_money),
         "advisory": ({"title": ADVISORY_TITLE, "flags": advisory_flags(row, show_money)}
                      if advisory_flags(row, show_money) else None),

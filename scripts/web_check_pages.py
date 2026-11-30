@@ -623,6 +623,20 @@ def card_game_performances_empty(s, w):
         pass
 
 
+def card_unranked_player(s, w):
+    """Owner 2026-11-30 (N32 item 2): a player under the ranking minutes (337 min, League One)
+    opens with a score for the minutes he has played and no rank."""
+    s.goto("/player/24835/4/319", check=True, desc="card: unranked player (337 min)")
+    try:
+        s.page.locator("#r-tiles .score").first.wait_for(timeout=8000)
+    except Exception:                                   # noqa: BLE001
+        return s.note("card: unranked player opens", "no rating tiles")
+    note = s.page.inner_text("#r-notrated")
+    s.note("card: unranked player says it is not ranked", None if note.startswith("Based on 337 minutes. Not ranked") else repr(note))
+    vals = s.page.locator("#r-tiles .score .v").all_inner_texts()
+    s.note("card: unranked player has scores", None if vals and any(v.strip() not in ("", "—") for v in vals) else str(vals))
+
+
 def card_other_players(s, w):
     """Every case above loads clean: no console error, no None/nan, nothing past its card."""
     for label, path in CARD_PLAYERS:
@@ -4245,7 +4259,7 @@ PAGES = {
     "card": {"path": "/player/39154/5/318", "exercise": True, "scenarios": [
         card_no_assess, card_back_link, card_money_switch, card_rank_as, card_zones, card_squad_season,
         card_watchlist, card_radars, card_rated_tables, card_extra_tables, card_strengths_no_overlap,
-        card_other_players, card_similar, card_game_performances, card_game_performances_empty]},
+        card_other_players, card_similar, card_game_performances, card_game_performances_empty, card_unranked_player]},
     "compare": {"path": "/compare?season=318&position=Winger", "exercise": True, "scenarios": [
         compare_three_players_every_width, compare_defaults_fill_the_url,
         compare_position_season_back_forward, compare_pick_from_pool_list,

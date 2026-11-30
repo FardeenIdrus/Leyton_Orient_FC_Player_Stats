@@ -495,9 +495,15 @@ def test_a_lens_that_is_not_his_positions_is_ignored(engine):
     assert d["meta"]["rank_as"] == "All Metrics" and d["meta"]["rank_as_options"] == ["All Metrics"]
 
 
-def test_a_player_under_450_minutes_cannot_be_opened(engine):
+def test_a_player_under_450_minutes_opens_with_a_score_but_no_rank(engine):
+    """Owner 2026-11-30 (N32 item 2): his page used to be missing (no stored score). It now opens
+    with a score for the minutes he has played, against the ranked players, and no rank."""
     from lofc.core import card
-    assert card.build_card(engine, 24835, 4, 319) is None        # 337 minutes: not in the pool
+    d = card.build_card(engine, 24835, 4, 319)                    # 337 minutes in League One
+    r = d["rating"]
+    assert r["overall"]["rank_text"] in (None, "")
+    assert r["not_rated"].startswith("Based on 337 minutes. Not ranked (450+ needed)")
+    assert r["unranked"] is True and r["overall"]["value"] is not None
 
 
 # --- thin peer pool (owner-approved 2026-11-09): no rating, percentiles say how many peers -----

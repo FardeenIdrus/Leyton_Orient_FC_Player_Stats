@@ -70,6 +70,17 @@ def _base(season_id: int, day: str) -> tuple:
     F["people"] = pd.read_sql(text("SELECT player_id, player_name, birth_date FROM players"), e)
     F["people"] = F["people"][F["people"]["player_id"].isin(ids)]
     P, squads = fx.players(F, today=pd.Timestamp(day))
+    # Under the ranking minutes (owner 2026-11-30, N32 item 2): his score for the minutes
+    # played, shown but never ranked and never used by a filter (D2).
+    try:
+        from lofc.dashboard import loaders as L
+        u = L.load_unranked(season_id)[1]
+        for r in u.to_dict("records"):
+            p = P.get(int(r["player_id"]))
+            if p is not None and p.get("ov") is None and int(r["competition_id"]) == p["lg"] and pd.notna(r["objective_composite"]):
+                p["ovu"], p["ovu_min"] = round(float(r["objective_composite"]), 2), int(round(r["minutes"]))
+    except Exception:                                   # noqa: BLE001 -- the page works without it
+        pass
     regions = fx.load_regions()
     for sid, sq in squads.items():
         sq["region"] = fx.region(sq["name"], sq["comp"], regions)
@@ -302,7 +313,9 @@ def workbook(data: dict, keys: list[str], pids: set | None = None, filters: str 
                 reps = "\n".join(f"{r['v'] or '—'} {pd.Timestamp(r['d']).strftime('%d %b %Y') if r['d'] else ''} "
                                  f"({r['s'] or '?'})".replace("  ", " ") for r in p.get("rep", []))
                 rs.append([p["n"], squads.get(str(p["sq"]), {}).get("name") or "", p.get("pos"), p.get("age"), reasons,
-                           last5 or "no game data", p.get("ov"), f"{p['rk']} of {p['of']}" if p.get("rk") else "not rated",
+                           last5 or "no game data", p.get("ov") if p.get("ov") is not None else p.get("ovu"),
+                           f"{p['rk']} of {p['of']}" if p.get("rk") else
+                           (f"{p['ovu_min']} min, not ranked" if p.get("ovu") is not None else "not rated"),
                            reps or "Never scouted"])
                 for c in rs[rs.max_row]:
                     c.alignment = wrap

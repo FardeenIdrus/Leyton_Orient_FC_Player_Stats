@@ -484,6 +484,19 @@ def load_scorecards_archetype(position: str, archetype: str, season_id: int | No
 
 
 @_versioned()
+def load_unranked(season_id: int) -> tuple:
+    """(percentiles, scores) for the season's players under the ranking minutes with 180+
+    (owner 2026-11-30, N32 item 2): placed against the ranked players, never ranked. Read by the
+    player page and Fixtures only."""
+    neutral = pd.read_sql("SELECT * FROM player_metrics_neutral WHERE season_id = %(s)s",
+                          get_engine(), params={"s": int(season_id)})
+    ident = neutral[["player_id", "competition_id", "season_id", "position_group", "player_name",
+                     "team_name", "minutes"]].copy() if len(neutral) else pd.DataFrame()
+    return (scorecard_mod.unranked_percentiles(neutral).reset_index(),
+            scorecard_mod.unranked_scorecards(neutral), ident)
+
+
+@_versioned()
 def load_scorecard_percentiles(season_id: int | None = None) -> pd.DataFrame:
     """Each player's direction-aware percentile per metric (within season + position + league),
     so a selected player's scorecard can show the metric-by-metric detail behind each dimension."""

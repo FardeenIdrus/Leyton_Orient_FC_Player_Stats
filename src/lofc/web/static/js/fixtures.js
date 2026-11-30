@@ -78,6 +78,11 @@ const ORDER_LINE = 'Order: watchlist, Sign / Monitor Priority, scouts disagree, 
 const byOrder = (a, b) => (!!b.watch - !!a.watch) || (!!b.pri - !!a.pri) || (!!b.dis - !!a.dis)
   || (why(b).length - why(a).length) || ((b.ov || 0) - (a.ov || 0));
 const isKey = p => p.pri || !!p.watch;
+// Season Overall: ranked, or (under the ranking minutes, 180+) a score for the minutes he has
+// played -- never a rank (owner 2026-11-30, N32 item 2)
+const seasonOverall = p => p.ov != null ? `${p.ov.toFixed(2)}<div class="note">${ord(p.rk)} of ${p.of} at position</div>`
+  : p.ovu != null ? `${p.ovu.toFixed(2)}<div class="note" data-tip="A score for the minutes he has played, against the ranked players at his position. Not ranked.">${p.ovu_min} min, not ranked</div>`
+  : '<span class="note">not rated</span>';
 const dots = f => f.length ? `<div class="fx-dots" aria-label="Last 5 games">${f.slice(-5).map(x =>
   `<span class="fx-dot ${lvl(x)}" data-tip="${x == null ? 'Under 45 min: no rating' : 'Better than ' + x + '% of games at his position'}"></span>`).join('')}</div>` : '<span class="note">no game data</span>';
 
@@ -230,7 +235,7 @@ function playerRow(p, out = false, next = null) {
     + `<div>${esc(club(p.side || sqName(p.sq)))} · ${esc(p.pos || '—')}${p.age != null ? ' · ' + p.age : ''}</div></td>`
     + `<td>${w.map(([c, t, d]) => `<span class="fx-why ${c}" data-tip="${esc(d)}">${esc(t)}</span>`).join('') || '<span class="note">—</span>'}${out ? '<div class="note">outside your filters</div>' : ''}</td>`
     + `<td>${dots(p.f)}</td>`
-    + `<td>${p.ov != null ? `${p.ov.toFixed(2)}<div class="note">${ord(p.rk)} of ${p.of} at position</div>` : '<span class="note">not rated</span>'}</td>`
+    + `<td>${seasonOverall(p)}</td>`
     + (next ? `<td>${next}</td>` : '') + `<td class="fx-hist">${hist}${sug}</td></tr>`;
 }
 const HEAD = next => `<table class="fx-ps"><thead><tr><th>Player</th><th>Why watch</th><th>Last 5 games</th><th>Season Overall</th>${next ? '<th>Next game</th>' : ''}<th>Scout reports</th></tr></thead><tbody>`;
@@ -284,7 +289,7 @@ function pastBody(r) {
       return `<tr><td class="fx-nm"><a href="${href(p)}" class="fx-pl"><b>${esc(p.n)}</b></a><div>${esc(club(p.side))} · ${esc(p.pos || '—')}${p.age != null ? ' · ' + p.age : ''}</div></td>`
         + `<td><span class="fx-why form">Top game: ${p.gamePct}%</span>${miss ? '<span class="fx-why dis" data-tip="Missed = a standout on our radar (watchlist, Sign / MP, or never scouted 3.5+) with no report from this game.">Missed: on our radar, no report</span>' : ''}</td>`
         + `<td>${w.map(([c, t, d]) => `<span class="fx-why ${c}" data-tip="${esc(d)}">${esc(t)}</span>`).join('') || '<span class="note">—</span>'}</td>`
-        + `<td>${p.ov != null ? `${p.ov.toFixed(2)}<div class="note">${ord(p.rk)} of ${p.of} at position</div>` : '<span class="note">not rated</span>'}</td>`
+        + `<td>${seasonOverall(p)}</td>`
         + `<td class="fx-hist">${p.rep.length ? p.rep.map(x => `<b>${esc(x.v || '—')}</b> ${esc(sDate(x.d))}${x.s ? ` (${esc(x.s)})` : ''}`).join('<br>') : '<span class="note">Never scouted</span>'}</td></tr>`;
     }).join('') + '</tbody></table>';
 }
