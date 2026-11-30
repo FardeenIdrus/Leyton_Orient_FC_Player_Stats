@@ -74,7 +74,7 @@ class Query:
         # the open tab; checked against the tabs once the pool is known (junk -> the default)
         self.league = g("league") or None
         top = pp.minutes_bounds()["max"]
-        self.min_minutes = int(_num(g("min_minutes"), 450, top, 450))
+        self.min_minutes = int(_num(g("min_minutes"), 270, top, 450))   # 270: PL2's rule
         self.max_age = int(_num(g("max_age"), 18, 40, 40))
         foot = g("foot")
         self.foot = foot if foot in pp.FOOT_CHOICES else "Any"

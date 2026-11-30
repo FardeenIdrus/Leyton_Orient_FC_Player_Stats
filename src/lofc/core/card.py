@@ -84,14 +84,24 @@ def text_or(value, blank: str) -> str:
     return blank if _missing(value) or str(value) == "" else str(value)
 
 
-def thin_pool_size(reason: str, peer_count, minutes) -> int | None:
+def thin_pool_size(reason: str, peer_count, minutes, competition_id=None) -> int | None:
     """His league-position pool size when that is why he is not rated (fewer than
-    MIN_PEERS_FOR_RANKING), else None -- not for the under-450-minutes case."""
+    MIN_PEERS_FOR_RANKING), else None -- not for the too-few-minutes case (450; PL2 270)."""
+    from lofc.leagues import rank_minutes
     from lofc.model.scorecard import MIN_PEERS_FOR_RANKING
-    if reason != "not_rated" or _missing(peer_count) or (not _missing(minutes) and float(minutes) < 450):
+    if reason != "not_rated" or _missing(peer_count) or (
+            not _missing(minutes) and float(minutes) < rank_minutes(competition_id)):
         return None
     n = int(peer_count)
     return n if n < MIN_PEERS_FOR_RANKING else None
+
+
+def not_scored_line(competition_id=None) -> str:
+    """Too few minutes to be scored this season: 450, or the league's own rule (PL2 270)."""
+    from lofc.leagues import RANK_MINUTES_DEFAULT, league_name, rank_minutes
+    need = rank_minutes(competition_id)
+    where = "" if need == RANK_MINUTES_DEFAULT else f" in {league_name(int(competition_id))}"
+    return f"Not enough minutes yet to be scored this season ({need} needed{where})."
 
 
 def thin_pool_caption(n: int) -> str:
@@ -103,7 +113,8 @@ def not_rated_line(n: int, position: str, league: str) -> str:
     """The card's and report's one line for a pool below MIN_PEERS_FOR_RANKING (owner
     2026-11-16): names the position, league and minutes rule behind the count."""
     from lofc.model.scorecard import MIN_PEERS_FOR_RANKING
-    return (f"Not rated: only {n} {position}s in {league} with 450+ minutes "
+    from lofc.leagues import rank_minutes
+    return (f"Not rated: only {n} {position}s in {league} with {rank_minutes(league=league)}+ minutes "
             f"(needs {MIN_PEERS_FOR_RANKING}).")
 
 
@@ -997,7 +1008,7 @@ def _current_form_block(row, pid: int, engine_clubs=None) -> dict | None:
                     {"label": "Goals", "value": str(summary["goals"])},
                     {"label": "Assists", "value": str(summary["assists"])}]
     if not has_rating_in_season(stored_scorecards(live), pid):
-        out["not_scored"] = "Not enough minutes yet to be scored this season (450 needed)."
+        out["not_scored"] = not_scored_line(row.get("competition_id") if hasattr(row, "get") else None)
     out["split"] = engine_clubs
     return out
 
@@ -1081,7 +1092,7 @@ def build_card(engine, player_id: int, competition_id: int, season_id: int,
         rank = None                      # not rated: no place in a ranking
     # Thin peer pool (owner 2026-11-09, web card only): no rating, and every heading says how
     # many players the pool holds.
-    thin = thin_pool_size(reason, row.get("peer_count"), row.get("minutes"))
+    thin = thin_pool_size(reason, row.get("peer_count"), row.get("minutes"), row.get("competition_id"))
     scope = row.get("peer_pool")
     vs = pool_vs(league, position, scope, thin)
     # Not rated on a thin pool (owner 2026-11-16): no percentile or band is shown as if real.
@@ -1236,7 +1247,7 @@ def scorecard_csv(engine, player_id: int, competition_id: int, season_id: int,
         return None
     sid = int(row["season_id"])
     # as on screen: an unrated thin pool's percentiles and bands are withheld
-    withhold = thin_pool_size(reason, row.get("peer_count"), row.get("minutes")) is not None
+    withhold = thin_pool_size(reason, row.get("peer_count"), row.get("minutes"), row.get("competition_id")) is not None
     sc_pcts, metric_values = L.load_scorecard_percentiles(sid), L.load_metric_values(sid)
     base = f"{str(row['player_name']).replace(' ', '_')}_{sid}"
     if kind == "scorecard":

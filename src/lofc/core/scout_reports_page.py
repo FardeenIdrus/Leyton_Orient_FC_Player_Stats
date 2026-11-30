@@ -254,7 +254,7 @@ def column_help(rating_label: str, live_label_: str) -> dict[str, str]:
     return {
         "Rating": ("The platform's 1-5 composite from the last complete season. Blank is not a "
                    "poor rating — Data vs scout says why there is none."),
-        "This season": ("This season's rating, where he has 450+ minutes and at least 10 "
+        "This season": ("This season's rating, where he has 450+ minutes (270+ in PL2) and at least 10 "
                         "league-position peers do too. Updates every Monday."),
         "Player": "† = name read from the report text.",
         sr.MODEL_VIEW: (f"The scout's verdict against the player's rating (this season's where "

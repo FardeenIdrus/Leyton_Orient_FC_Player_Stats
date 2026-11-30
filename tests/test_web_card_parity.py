@@ -516,7 +516,8 @@ def test_thin_pool_card_names_the_pool_size(engine):
     assert r["overall"]["value"] is None and r["performance"]["value"] is None
     assert r["physical"]["value"] is None and r["overall"]["rank_text"] is None
     league = d["meta"]["league"]
-    assert r["not_rated"] == (f"Not rated: only {n} Wingers in {league} with 450+ minutes "
+    mins = 270 if league == "Premier League 2" else 450          # PL2's own rule (owner 2026-11-30)
+    assert r["not_rated"] == (f"Not rated: only {n} Wingers in {league} with {mins}+ minutes "
                               f"(needs {MIN_PEERS_FOR_RANKING}).")
     assert r["pool_tag"] is None and r["strengths"] is None
     assert d["performance"]["sub"] == f"Percentile vs {n} {league} Wingers · band 1–5"

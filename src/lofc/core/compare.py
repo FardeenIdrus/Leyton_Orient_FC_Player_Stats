@@ -204,7 +204,8 @@ def not_rated_caption(reason: str, peer_count, minutes, position: str = "",
         return None
     from lofc.core.card import not_rated_line, thin_pool_size
     from lofc.dashboard.search_target import search_caption
-    n = thin_pool_size(reason, peer_count, minutes)
+    from lofc.leagues import competition_id_for
+    n = thin_pool_size(reason, peer_count, minutes, competition_id_for(league))
     return (not_rated_line(n, position, league) if n is not None
             else search_caption("not_rated", True, minutes))
 

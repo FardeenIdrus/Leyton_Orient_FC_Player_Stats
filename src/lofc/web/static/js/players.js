@@ -32,7 +32,7 @@ function fromUrl() {
   // the open league tab (owner 2026-11-20); the server falls back when it is not a tab
   s.league = q.get('league') || ''; if (!opts.leagues.includes(s.league)) s.league = '';
   const n = (k, lo, hi) => { const v = Number(q.get(k)); return q.get(k) !== null && q.get(k) !== '' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null; };
-  s.min_minutes = n('min_minutes', 450, opts.minutes.max) ?? s.min_minutes;
+  s.min_minutes = n('min_minutes', opts.minutes.min, opts.minutes.max) ?? s.min_minutes;   // 270: PL2's rule
   s.max_age = n('max_age', 18, 40) ?? s.max_age;
   pick('foot', opts.foot); pick('contract', opts.contract); pick('loan', opts.loan);
   pick('style', opts.styles[s.position]);
@@ -280,7 +280,9 @@ function render(p) {
   $('pl-notice').innerHTML = p.notice
     ? (p.notice.level === 'info' ? `<div class="info">${esc(p.notice.text)}</div>` : noticeLine(p.notice.text)) : '';
   $('count-cap').innerHTML = md(p.count_caption);
-  const lines = [p.contract_caption, p.rank_caption, p.money && p.money.note].filter(Boolean);
+  // owner 2026-11-30: PL2 is ranked from 270 minutes (every other league from 450)
+  const pl2 = p.league === 'Premier League 2' ? 'PL2: ranked from 270 minutes' : null;
+  const lines = [pl2, p.contract_caption, p.rank_caption, p.money && p.money.note].filter(Boolean);
   $('cap-lines').innerHTML = lines.map(l => `<div>${md(l)}</div>`).join('');
   $('pl-hidden').innerHTML = p.hidden_text ? `<div class="notice">${esc(p.hidden_text)}</div>` : '';
   $('sw-signable').hidden = !p.money;
@@ -408,7 +410,7 @@ function bind() {
     $(slider).addEventListener('change', e => { set(e.target.value); flush(key, () => commit()); });
     $(num).addEventListener('change', e => { set(e.target.value); flush(key, () => commit()); });
   };
-  pair('f-minutes', 'f-minutes-num', 'min_minutes', 450, () => opts.minutes.max, 10);
+  pair('f-minutes', 'f-minutes-num', 'min_minutes', opts.minutes.min, () => opts.minutes.max, 10);
   pair('f-budget', 'f-budget-num', 'budget', 0, () => 150, 0.5);
 
   const age = e => { st.max_age = Number(e.target.value); $('age-out').textContent = st.max_age >= 40 ? '40+' : st.max_age; };

@@ -29,7 +29,7 @@ from lofc.ingest import impect as impect_landing
 from lofc.ingest.impect_map import (IMPECT_FOOT, IMPECT_MAP, IMPECT_POSITION_GROUPS,
                                     impect_columns_used)
 
-MINUTES_FLOOR = 450  # matches aggregate.player_season rankable cut
+MINUTES_FLOOR = 450  # the general rule; a league's own number: lofc.leagues.rank_minutes
 
 
 def dominant_position(frame: pd.DataFrame) -> pd.Index:
@@ -145,7 +145,8 @@ def translate_frame(frame: pd.DataFrame, competition_id: int | None = None,
         result[c] = result[c].where(result[c].notna(), None)
     result["birth_date"] = pd.to_datetime(result["birth_date"], errors="coerce")
     result["minutes"] = out["_minutes"]
-    result["rankable"] = result["minutes"] >= MINUTES_FLOOR
+    from lofc.leagues import rank_minutes
+    result["rankable"] = result["minutes"] >= rank_minutes(competition_id)
     result["competition_id"] = competition_id
     result["season_id"] = season_id
 

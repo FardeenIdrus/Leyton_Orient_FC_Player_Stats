@@ -123,7 +123,7 @@ def build_pool(f: PoolFilters, with_search_index: bool = True) -> PoolResult:
     if f.foot != "Any":
         candidates = candidates[candidates["foot"].isin([f.foot.lower(), "both"])]
     pool = apply_gates(candidates[(candidates["position_group"] == f.position) &
-                                  (candidates["minutes"] >= f.min_minutes)], f.budget_eur)
+                                  minutes_mask(candidates, f.min_minutes)], f.budget_eur)
     # The club's objective composite (Performance + Physical, real data) is the ranking. All
     # six dimension bands travel with the pool: the `veto` flag can trip on any of them and the
     # profile's advisory names which.
@@ -288,7 +288,18 @@ def season_options() -> list[dict]:
 
 
 def minutes_bounds() -> dict:
-    return {"min": 450, "max": int(max(L.max_minutes(), 900)), "step": 10, "default": 450}
+    # 270: the lowest league rule (PL2); the default 450 means "each league's own rule"
+    return {"min": 270, "max": int(max(L.max_minutes(), 900)), "step": 10, "default": 450}
+
+
+def minutes_mask(candidates: pd.DataFrame, min_minutes: int) -> pd.Series:
+    """Min minutes (owner 2026-11-30): left at the default (450) each league uses its own
+    ranking rule (PL2 270); a number chosen above that applies to every league; never below
+    a league's own rule (a player under it is not ranked)."""
+    from lofc.leagues import RANK_MINUTES_DEFAULT, rank_minutes
+    floor = candidates["competition_id"].map(rank_minutes)
+    want = floor if int(min_minutes) == RANK_MINUTES_DEFAULT else floor.clip(lower=int(min_minutes))
+    return candidates["minutes"] >= want
 
 
 def loan_help() -> str:

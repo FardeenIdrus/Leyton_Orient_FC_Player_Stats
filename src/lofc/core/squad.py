@@ -182,12 +182,14 @@ def no_physical_text(season_name: str) -> str:
     return f"No SkillCorner data for him in {season_name}."
 
 
-def unrated_text(minutes) -> str:
-    """Why a row has no rating. 450+ minutes with no rating means his league-position pool is
-    below the peer floor (the honesty rule: no composite from a pool under MIN_PEERS)."""
+def unrated_text(minutes, competition_id=None) -> str:
+    """Why a row has no rating. Enough minutes (450; PL2 270) with no rating means his
+    league-position pool is below the peer floor (no composite from a pool under MIN_PEERS)."""
+    from lofc.leagues import rank_minutes
     if minutes is None or pd.isna(minutes) or minutes <= 0:
         return "No minutes this season"
-    return ("Not rated: under 450 minutes" if minutes < MIN_RATED_MINUTES
+    need = rank_minutes(competition_id)
+    return (f"Not rated: under {need} minutes" if minutes < need
             else "Not rated: too few peers in his league")
 
 
@@ -365,7 +367,7 @@ def table_rows(players: list[SfPlayer]) -> list[dict]:
             "physical": _num(p.phys) if p.rated else None,
             "style": (p.style or None) if p.rated else None,
             "contract": p.contract or None,
-            "unrated": None if p.rated else (p.unrated_reason or unrated_text(p.minutes)),
+            "unrated": None if p.rated else (p.unrated_reason or unrated_text(p.minutes, p.competition_id)),
             "elsewhere": p.elsewhere,
         })
     return rows

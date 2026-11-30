@@ -811,7 +811,7 @@ _SHOW_CODES = {SHOW_EVERYONE: "", SHOW_LOANS: "loan", SHOW_EXPIRING: "expiring"}
 # The column help texts (Streamlit's column_config help; the web page's header tooltips).
 COLUMN_HELP = {
     "This season": ("This season's rating, where enough of his league-position peers have "
-                    "played 450+ minutes for a ranking to mean anything. Blank = not yet "
+                    "played 450+ minutes (270+ in PL2) for a ranking to mean anything. Blank = not yet "
                     "rankable, not missing."),
     "Position": ("Where he has played THIS season. '(registered)' = Transfermarkt's listed "
                  "position, where he has not played in either season. Marked '(last season)' "
@@ -1087,7 +1087,7 @@ def profile_targets(rows: pd.DataFrame, player_ids) -> dict[int, tuple[int, int]
 
 
 WEB_NO_RECORD = "{player} ({club}): no performance record in our data, so no profile to open."
-WEB_NO_RATING = "{player}: no rating in any season yet (450 minutes needed), so no profile to open."
+WEB_NO_RATING = "{player}: no rating in any season yet (450 minutes needed; 270 in PL2), so no profile to open."
 WEB_FOOTER = (f"Blank = unknown, not zero. Loans to clubs outside {TM_LEAGUES} are not listed.")
 
 

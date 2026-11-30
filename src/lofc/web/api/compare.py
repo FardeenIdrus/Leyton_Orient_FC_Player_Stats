@@ -321,7 +321,7 @@ def compare_payload(params) -> dict:
     # Not rated on a thin pool (owner 2026-11-16): no percentile shown as if real -- alone in a
     # pool every percentile is 50 by construction. The pool each was rated in: his position's,
     # or all midfielders of his league (the midfield fallback, tagged).
-    thins = [thin_pool_size(reason, r.get("peer_count"), r.get("minutes"))
+    thins = [thin_pool_size(reason, r.get("peer_count"), r.get("minutes"), r.get("competition_id"))
              for r, reason in zip(recs, reasons)]
     withheld = {i for i, n in enumerate(thins) if n is not None}
     scopes = {}

@@ -209,7 +209,7 @@ def test_row_links_and_messages():
     links, msgs = row_links(f, {1: (4, 318)})
     assert links == ["/player/1/4/318", None, None]
     assert msgs[0] is None
-    assert msgs[1] == "Bob Cé: no rating in any season yet (450 minutes needed), so no profile to open."
+    assert msgs[1] == "Bob Cé: no rating in any season yet (450 minutes needed; 270 in PL2), so no profile to open."
     assert msgs[2] == "Cy Dee (Crewe Alexandra): no performance record in our data, so no profile to open."
 
 

@@ -127,6 +127,29 @@ LEAGUES: list[Competition] = [
 ]
 
 
+# Minutes a player needs in a league season to be RANKED (owner 2026-11-30): 450 everywhere,
+# 270 in Premier League 2, where most players get fewer minutes (2026/27: 106 -> 292 ranked).
+# Every season of PL2 alike. The 10-player pool minimum (scorecard.MIN_PEERS_FOR_RANKING) is
+# a separate rule and unchanged.
+RANK_MINUTES_DEFAULT = 450
+RANK_MINUTES = {903: 270}                       # Premier League 2
+
+
+def competition_id_for(league: str | None) -> int | None:
+    """Our competition id for a league name, or None."""
+    return next((c.competition_id for c in LEAGUES if c.name == league), None) if league else None
+
+
+def rank_minutes(competition_id=None, league: str | None = None) -> int:
+    """The minutes a player needs to be ranked in this league (by our id or its name)."""
+    if competition_id is None and league:
+        competition_id = competition_id_for(league)
+    try:
+        return RANK_MINUTES.get(int(competition_id), RANK_MINUTES_DEFAULT)
+    except (TypeError, ValueError):
+        return RANK_MINUTES_DEFAULT
+
+
 def new_competition_id(impect_competition_id: int) -> int:
     """Our id for a competition added from 2026-10-26 on."""
     return NEW_ID_BASE + int(impect_competition_id)

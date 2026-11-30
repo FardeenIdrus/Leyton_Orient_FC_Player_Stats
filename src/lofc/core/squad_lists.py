@@ -469,7 +469,7 @@ def csv_table(view: PageView, today=None) -> pd.DataFrame:
 
 
 NO_RECORD = "{player}: no performance record in our data, so no profile to open."
-NO_RATING = "{player}: no rating in any season yet (450 minutes needed), so no profile to open."
+NO_RATING = "{player}: no rating in any season yet (450 minutes needed; 270 in PL2), so no profile to open."
 
 
 def links(view: PageView, targets: dict) -> tuple[list, list]:

@@ -81,7 +81,8 @@ def test_junk_and_out_of_range_values_fall_back_to_defaults(parsed):
     q = parsed("season=1&position=Striker&rank_as=Nope&min_minutes=-5&max_age=3&foot=Both"
                "&contract=x&loan=y&style=z&budget=abc&leagues=Atlantis")
     f = q.filters()
-    assert (f.season_id, f.position, f.min_minutes, f.max_age, f.foot) == (319, "Centre Forward", 450, 18, "Any")
+    # -5 clamps to the lowest league rule, 270 (PL2, owner 2026-11-30)
+    assert (f.season_id, f.position, f.min_minutes, f.max_age, f.foot) == (319, "Centre Forward", 270, 18, "Any")
     assert f.leagues == () and f.style == "All styles"
 
 

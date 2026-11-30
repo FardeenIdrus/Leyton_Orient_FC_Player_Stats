@@ -298,7 +298,7 @@ def test_thin_pool_player_shows_no_composite_and_no_percentiles(client):
     if not d["players"][0]["not_rated"]:
         pytest.skip("the pool has reached the floor")
     p = d["players"][0]
-    assert re.fullmatch(r"Not rated: only \d+ Wingers in Premier League 2 with 450\+ minutes "
+    assert re.fullmatch(r"Not rated: only \d+ Wingers in Premier League 2 with 270\+ minutes "
                         r"\(needs 10\)\.", p["not_rated"])
     assert p["pool_tag"] is None
     comp = next(r for r in d["summary"]["rows"] if r["attribute"] == "Composite")

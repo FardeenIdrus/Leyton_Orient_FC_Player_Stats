@@ -15,7 +15,8 @@ TAG = "Rated against all midfielders"
 
 
 def _line(n, pos, league):
-    return f"Not rated: only {n} {pos}s in {league} with 450+ minutes (needs 10)."
+    mins = 270 if league == "Premier League 2" else 450          # PL2's own rule (owner 2026-11-30)
+    return f"Not rated: only {n} {pos}s in {league} with {mins}+ minutes (needs 10)."
 
 
 def test_the_tag_is_the_models():
