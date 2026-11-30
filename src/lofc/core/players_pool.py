@@ -407,6 +407,7 @@ class ListRequest:
     signable: bool | None = None                     # None = Streamlit's default (on if any qualify)
     sort: str | None = None                          # a column label; None = the ranking order
     descending: bool = True
+    form: tuple = ()                                 # form ticks (FORM_KEYS); live season only
 
 
 @dataclass
@@ -473,6 +474,10 @@ def build_list(req: ListRequest, res: PoolResult | None = None) -> ListResult:
     # "#" is the row's position in the list as currently filtered: with one league per request
     # (the web page's tabs) it is the rank within that league, never a cross-league rank.
     view.insert(0, "#", range(1, len(view) + 1))
+    if req.form and "_season_rank" in view.columns:
+        # D1 (owner 2026-11-30): a form filter keeps each player's season rank, never renumbers
+        view["#"] = view["_season_rank"].to_numpy()
+        view["Form"] = view["_form"].to_numpy()
     view["Mins"] = view["minutes"].map(pt.whole_minutes)
     # Top speed = average of his 5 fastest matches (SkillCorner PSV-99 Top 5), raw km/h.
     speed = metric_values[["player_id", "competition_id", "top5_psv99_kmh"]].drop_duplicates(
@@ -504,6 +509,8 @@ def build_list(req: ListRequest, res: PoolResult | None = None) -> ListResult:
                                        loan_column=loan_active and "On loan at" in view.columns)
     # web only (owner 2026-11-16): Scout verdicts replaces Streamlit's Scouts column
     columns[columns.index("Scouts")] = "Scout verdicts"
+    if req.form and "Form" in view.columns:          # D2: only with a form filter on
+        columns.insert(columns.index("Player") + 1 if "Player" in columns else 1, "Form")
     meta["composite_label"] = f"Composite ({f.archetype})" if lens else "Composite"
     meta["composite_help"] = "The club's objective composite (1-5) — the ranking."
     if req.sort and req.sort in columns and req.sort in table.columns and len(table):
@@ -528,6 +535,8 @@ def _metric_and_scout(req: ListRequest, pool: pd.DataFrame) -> tuple[pd.DataFram
         verdicts = rp.all_player_verdicts()
         keep = pool["player_id"].map(lambda p: rp.verdict_matches(verdicts.get(int(p)), req.scout))
         pool = pool[keep.astype(bool)].reset_index(drop=True)
+    if req.form:                                     # owner 2026-11-30 (N32 item 4)
+        pool = apply_form(pool, form_signals(f.season_id), req.form)
     return pool, unknown
 
 
@@ -734,3 +743,71 @@ def withheld_rows(res: PoolResult) -> list[dict]:
     w = w.sort_values(["player_name", "team_name"], kind="stable")
     return [{"name": r.player_name, "club": r.team_name, "league": r.league}
             for r in w.itertuples()]
+
+
+# ---- form filters (owner 2026-11-30, N32 item 4) ---------------------------------------------
+# The Fixtures rules, from the per-game data (this season, UK & Irish leagues only). Display
+# and filter only: nothing here touches a rating or a rank.
+FORM_KEYS = ("f5", "f10", "rise", "br", "up")
+
+
+def form_matches(p: dict, form) -> bool:
+    """Any of the ticked signals (ticks are alternatives)."""
+    br = p.get("br") or {}
+    tests = {"f5": p.get("f5"), "f10": p.get("f10"), "rise": p.get("rise"),
+             "br": br.get("on"), "up": br.get("up")}
+    return any(bool(tests.get(k)) for k in form)
+
+
+def form_reason(p: dict) -> str:
+    """The first form reason, in the Fixtures wording."""
+    br = p.get("br") or {}
+    if p.get("f5"):
+        return f"Top 20% in {p['t5']} of last 5 games"
+    if p.get("f10"):
+        return f"Top 20% in {p['t10']} of last 10 games"
+    if p.get("rise"):
+        return f"Rising: {p['rise_from']}% → {p['rise_to']}% (last 5 games vs 5 before)"
+    if br.get("on"):
+        return f"U23, minutes {br['before']} → {br['after']}"
+    if br.get("up"):
+        return f"Minutes up: {br['before']} → {br['after']}"
+    return ""
+
+
+def form_signals(season_id: int) -> dict | None:
+    """player_id -> his signals (the Fixtures data, cached), for the season being played only."""
+    from lofc.config import settings
+    if settings.live_season_id is None or int(season_id) != int(settings.live_season_id):
+        return None
+    from lofc.web.api.fixtures import _base
+    return _base(int(season_id), str(pd.Timestamp.utcnow().date()))[0]
+
+
+def apply_form(pool: pd.DataFrame, signals: dict | None, form) -> pd.DataFrame:
+    """The ranked list narrowed to players matching `form`, each keeping his place in his
+    league's list before this filter (`_season_rank`, D1) and his reason (`_form`, D2)."""
+    if not form or signals is None:
+        return pool
+    pool = pool.copy()
+    pool["_season_rank"] = pool.groupby("league", sort=False).cumcount() + 1
+    sig = [signals.get(int(p)) for p in pool["player_id"].tolist()]
+    keep = [s is not None and int(s.get("lg", -1)) == int(c) and form_matches(s, form)
+            for s, c in zip(sig, pool["competition_id"].tolist())]
+    pool["_form"] = [form_reason(s) if s else "" for s in sig]
+    return pool[keep].reset_index(drop=True)
+
+
+def form_unranked(signals: dict | None, form, position: str, competition_id: int | None,
+                  clubs: dict) -> list[dict]:
+    """"In form, not ranked yet" (D3): players with a score for their minutes (180+, under the
+    ranking minutes) who match `form`, at this position and league; strong games, then score."""
+    if not form or signals is None:
+        return []
+    rows = [(pid, s) for pid, s in signals.items()
+            if s.get("ovu") is not None and s.get("pos") == position and form_matches(s, form)
+            and (competition_id is None or int(s.get("lg", -1)) == int(competition_id))]
+    rows.sort(key=lambda x: (-max(x[1].get("t5") or 0, x[1].get("t10") or 0), -float(x[1]["ovu"])))
+    return [{"player_id": int(pid), "competition_id": int(s["lg"]), "name": s.get("n"),
+             "club": clubs.get(s.get("sq")) or clubs.get(str(s.get("sq"))), "minutes": s.get("ovu_min"),
+             "score": s["ovu"], "form": form_reason(s)} for pid, s in rows]

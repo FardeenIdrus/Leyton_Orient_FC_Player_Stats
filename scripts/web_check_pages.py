@@ -3831,6 +3831,30 @@ def _remembers_select(s, label, path, sel, want, explicit_want, *, ready, gone=(
            f"{sel} = {s.page.locator(sel).input_value()!r}")
 
 
+def players_form_filter(s, w):
+    """Owner 2026-11-30 (N32 item 4): a form tick narrows the ranked list (season rank kept,
+    a Form column) and opens "In form, not ranked yet"."""
+    s.goto("/players?season=319&position=Winger&league=Scottish%20Premiership", check=False)
+    try:
+        s.page.locator("#pl-body tr").first.wait_for(timeout=10000)
+    except Exception:                                   # noqa: BLE001
+        return s.note("players: form filter", skipped="no list here")
+    if not s.page.locator("#more").is_visible():
+        s.step("players: More filters", lambda p: p.locator("#more-btn").click(timeout=3000))
+    box = s.page.locator('#form-ticks input[value="f5"]')
+    if box.is_disabled():
+        return s.note("players: form filter", skipped="not the season being played here")
+    s.step("players: tick 3+ of last 5", lambda p: box.check(timeout=3000))
+    s.page.wait_for_timeout(1200)
+    heads = s.page.locator("#pl-head th").all_inner_texts()
+    s.note("players: Form column with a form filter", None if any("Form" in h for h in heads) else str(heads))
+    s.note("players: In form, not ranked yet shown", None if s.page.locator("#form-unranked").is_visible() else "hidden")
+    s.note("players: form filter in the address", None if "form=f5" in s.page.url else s.page.url)
+    s.step("players: untick", lambda p: box.uncheck(timeout=3000))
+    s.page.wait_for_timeout(800)
+    s.note("players: second list hidden without a form filter", None if s.page.locator("#form-unranked").is_hidden() else "still shown")
+
+
 def players_remembers(s, w):
     s.goto("/players", check=False)
     if not _wait_js(s, "() => document.querySelectorAll('#f-position option').length > 1"):
@@ -4255,7 +4279,8 @@ PAGES = {
         players_first_view, players_layout_widths, players_more_reset, players_fits_card, players_exercise_controls, players_position_season_open_back,
         players_filter_open_back, players_leagues, players_chip_remove,
         players_search_other_position, players_clear_search, players_sort, players_money,
-        players_metric_filters, players_scout_verdicts, players_download, players_history_and_url, players_remembers]},
+        players_metric_filters, players_scout_verdicts, players_download, players_history_and_url, players_remembers,
+        players_form_filter]},
     "card": {"path": "/player/39154/5/318", "exercise": True, "scenarios": [
         card_no_assess, card_back_link, card_money_switch, card_rank_as, card_zones, card_squad_season,
         card_watchlist, card_radars, card_rated_tables, card_extra_tables, card_strengths_no_overlap,

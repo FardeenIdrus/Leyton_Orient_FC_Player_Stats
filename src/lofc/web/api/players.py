@@ -96,6 +96,8 @@ class Query:
         self.scout = sv if sv in VERDICT_FILTERS else VERDICT_ANY
         sg = g("signable")
         self.signable = None if sg in (None, "") else _flag(sg)
+        # form filters (owner 2026-11-30, N32 item 4): ticks; the season being played only
+        self.form = tuple(k for k in pp.FORM_KEYS if k in params.getlist("form"))
         self.sort = g("sort") or None
         self.descending = (g("dir") or "desc").lower() != "asc"
         self.pct = {k[4:]: float(v) for k, v in params.items()
@@ -117,7 +119,8 @@ class Query:
     def request(self) -> pp.ListRequest:
         return pp.ListRequest(filters=self.filters(), show_money=self.money, pct=self.pct,
                               raw=self.raw, scout=self.scout,
-                              signable=self.signable, sort=self.sort, descending=self.descending)
+                              signable=self.signable, sort=self.sort, descending=self.descending,
+                              form=self.form)
 
 
 # The pool only depends on the sidebar-style filters, so moving a metric slider, the scout
@@ -182,6 +185,7 @@ def _tabs(q: Query, req: pp.ListRequest, res: pp.PoolResult) -> tuple[list[str],
 
 
 def list_payload(q: Query) -> tuple[dict, pp.ListResult]:
+    from lofc.leagues import rank_minutes
     t0 = time.perf_counter()
     req = q.request()
     res = cached_pool(req.filters)
@@ -200,15 +204,15 @@ def list_payload(q: Query) -> tuple[dict, pp.ListResult]:
                      "leagues only).")
     about.append("**Rank as** (Full Back / Winger only) reranks on that archetype's Performance "
                  "metrics; the all-round composite stays alongside.")
-    about.append(f"Ranked players need **450+ minutes** and at least **{MIN_PEERS_FOR_RANKING} "
-                 "peers** in their league and position (midfielders: all midfielders if fewer). "
-                 "The minutes floor never goes below 450.")
+    about.append(f"Ranked players need **450+ minutes** (**270+ in PL2**) and at least **{MIN_PEERS_FOR_RANKING} peers** "
+                 "in their league and position (midfielders: all midfielders if fewer). "
+                 "The minutes floor never goes below a league's own number.")
     withheld = pp.withheld_rows(res)
     mi = q.money_inputs
     payload = {
         "season": f.season_id, "season_name": season_name, "position": f.position,
         "title": _plural(f.position),
-        "meta": f"{season_name} · {league or 'All leagues'} · 450+ minutes",
+        "meta": f"{season_name} · {league or 'All leagues'} · {rank_minutes(league=league)}+ minutes",
         "league": league, "tabs": [{"league": lg, "count": counts[lg]} for lg in tabs],
         "notice": None if notice is None else {"level": notice[0], "text": notice[1]},
         "count_caption": m["count_caption"], "contract_caption": m["contract_caption"],
@@ -227,9 +231,24 @@ def list_payload(q: Query) -> tuple[dict, pp.ListResult]:
             "rows": withheld,
             "empty": f"No unranked {_plural(f.position)} in {league or season_name}."},
         "about": about,
+        # form (owner 2026-11-30, N32 item 4): ticks offered for the season being played only
+        "form_available": pp.form_signals(f.season_id) is not None,
+        "form_unranked": _form_unranked(q, f, league) if q.form else None,
         "ms": round((time.perf_counter() - t0) * 1000),
     }
     return payload, lr
+
+
+def _form_unranked(q: Query, f, league: str | None) -> list[dict]:
+    """"In form, not ranked yet" for the open tab (D3)."""
+    from lofc.leagues import competition_id_for
+    from lofc.web.api.fixtures import _base
+    sig = pp.form_signals(f.season_id)
+    if sig is None:
+        return []
+    squads = _base(int(f.season_id), str(__import__("pandas").Timestamp.utcnow().date()))[1]
+    clubs = {int(k): v.get("name") for k, v in squads.items()}
+    return pp.form_unranked(sig, q.form, f.position, competition_id_for(league), clubs)
 
 
 def _query_of(request: Request) -> Query:

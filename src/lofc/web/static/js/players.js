@@ -19,7 +19,9 @@ const defaults = () => ({
   rank_as: opts.default_archetype, min_minutes: opts.minutes.default, max_age: opts.max_age.default,
   foot: 'Any', contract: opts.contract[0], loan: opts.loan[0], style: 'All styles',
   strong_only: false, money: false, budget: null, wage: null, scout: 'Any',
-  signable: null, sort: '', dir: 'desc', pct: {}, raw: {}});
+  signable: null, sort: '', dir: 'desc', pct: {}, raw: {}, form: []});
+// form ticks (owner 2026-11-30, N32 item 4): the Fixtures rules; ticks are alternatives
+const FORM_KEYS = ['f5', 'f10', 'rise', 'br', 'up'];
 
 function fromUrl() {
   const q = new URLSearchParams(location.search), d = defaults(), s = d;
@@ -42,6 +44,7 @@ function fromUrl() {
   pick('scout', opts.scout);
   s.signable = q.get('signable') === '1' ? 1 : q.get('signable') === '0' ? 0 : null;
   s.sort = q.get('sort') || ''; s.dir = q.get('dir') === 'asc' ? 'asc' : 'desc';
+  s.form = q.getAll('form').filter(k => FORM_KEYS.includes(k));
   for (const [k, v] of q) {
     if (k.startsWith('pct_') && isFinite(Number(v))) s.pct[k.slice(4)] = Number(v);
     if (k.startsWith('raw_') && isFinite(Number(v))) s.raw[k.slice(4)] = Number(v);
@@ -64,6 +67,7 @@ function toQuery(s) {
   put('scout', s.scout, d.scout);
   if (s.money && s.signable !== null) q.set('signable', String(s.signable));
   if (s.sort) { q.set('sort', s.sort); q.set('dir', s.dir); }
+  (s.form || []).forEach(k => q.append('form', k));
   for (const [m, v] of Object.entries(s.pct)) if (v > 0) q.set('pct_' + m, v);
   for (const [m, v] of Object.entries(s.raw)) q.set('raw_' + m, v);
   const t = q.toString();
@@ -96,6 +100,7 @@ function buildStaticControls() {
     $(id).min = opts.minutes.min; $(id).max = opts.minutes.max; $(id).step = opts.minutes.step;
   }
   $('minutes-max').textContent = opts.minutes.max.toLocaleString('en-GB');
+  $('minutes-min').textContent = opts.minutes.min;
   Object.assign($('f-age'), {min: opts.max_age.min, max: opts.max_age.max, step: 1});
   for (const id of ['f-budget', 'f-budget-num']) { $(id).min = opts.budget.min; $(id).max = opts.budget.max; $(id).step = opts.budget.step; }
   Object.assign($('f-wagex'), {min: opts.wage_x.min, max: opts.wage_x.max, step: opts.wage_x.step});
@@ -310,6 +315,17 @@ function render(p) {
     cols.map(c => cell(c, r.cells[c.key], r.tag, r)).join('') + '</tr>').join('')
     || `<tr><td colspan="${cols.length}" class="note">No ${esc(p.title)} match these filters.</td></tr>`;
 
+  // Form (owner 2026-11-30): ticks for the season being played only; the second list
+  for (const i of document.querySelectorAll('#form-ticks input')) { i.checked = st.form.includes(i.value); i.disabled = !p.form_available; }
+  $('form-off').hidden = !!p.form_available;
+  const fu = p.form_unranked;
+  $('form-unranked').hidden = fu == null;
+  if (fu != null) $('fu-body').innerHTML = fu.length
+    ? '<div class="tw"><table><thead><tr><th>Player</th><th>Club</th><th>Form</th><th class="n">Minutes</th><th class="n">Score</th></tr></thead><tbody>'
+      + fu.map(r => `<tr><td class="pname"><a href="/player/${r.player_id}/${r.competition_id}/${p.season}?back=${encodeURIComponent(location.pathname + location.search)}">${esc(r.name)}</a></td>`
+        + `<td>${esc(dash(r.club))}</td><td>${esc(r.form)}</td><td class="n">${r.minutes}</td>`
+        + `<td class="n">${r.score.toFixed(2)} <span class="note">not ranked</span></td></tr>`).join('') + '</tbody></table></div>'
+    : '<div class="note">No one under the ranking minutes matches.</div>';
   $('nr-sub').textContent = p.not_ranked.sub;
   $('nr-body').innerHTML = p.not_ranked.rows.length
     ? '<div class="tw"><table><thead><tr><th>Player</th><th>Club</th><th>League</th></tr></thead><tbody>' +
@@ -352,6 +368,7 @@ function renderChips() {
   if (st.style !== 'All styles') chips.push(['Style', st.style + (st.strong_only ? ' (strong only)' : ''), 'style']);
   if (st.money) chips.push(['Affordability', 'on', 'money']);
   if (st.scout !== d.scout) chips.push(['Scout verdict', st.scout, 'scout']);
+  if (st.form.length) chips.push(['Form', st.form.map(k => ({f5: '3+ of 5 top 20%', f10: '6+ of 10 top 20%', rise: 'Rising', br: 'Breaking through', up: 'More minutes'}[k])).join(' or '), 'form']);
   if (spec) {
     for (const g of spec.physical) for (const s of g.sliders) if (s.metric in st.raw)
       chips.push([s.kind === 'Max' ? 'Max' : 'Min', `${s.label.replace(/^(Min|Max) /, '')} ${s.kind === 'Max' ? '≤' : '≥'} ${st.raw[s.metric]}`, 'raw_' + s.metric]);
@@ -365,13 +382,14 @@ function renderChips() {
 
 // every control inside "More filters" (Reset filters puts these back; nothing else)
 const MORE_KEYS = ['min_minutes', 'max_age', 'foot', 'contract', 'loan', 'scout', 'style',
-  'strong_only', 'money', 'budget', 'wage', 'signable'];
+  'strong_only', 'money', 'budget', 'wage', 'signable', 'form'];
 
 function removeChip(key) {
   const d = defaults();
   if (key === 'leagues') st.leagues = [];
   else if (key === 'money') { st.money = false; st.signable = null; }
   else if (key === 'style') { st.style = 'All styles'; st.strong_only = false; }
+  else if (key === 'form') st.form = [];
   else if (key.startsWith('pct_')) delete st.pct[key.slice(4)];
   else if (key.startsWith('raw_')) delete st.raw[key.slice(4)];
   else st[key] = d[key];
@@ -397,6 +415,7 @@ function bind() {
   for (const [id, key] of [['f-foot', 'foot'], ['f-contract', 'contract'], ['f-loan', 'loan'], ['f-scout', 'scout']])
     $(id).addEventListener('change', e => { st[key] = e.target.value; commit(); });
   $('f-style').addEventListener('change', e => { st.style = e.target.value; if (st.style === 'All styles') st.strong_only = false; commit(); });
+  $('form-ticks').addEventListener('change', () => { st.form = [...document.querySelectorAll('#form-ticks input:checked')].map(i => i.value); commit(); });
   $('f-strong').addEventListener('change', e => { st.strong_only = e.target.checked && st.style !== 'All styles'; commit(); });
 
   // paired slider + number box: one value, either control may move it

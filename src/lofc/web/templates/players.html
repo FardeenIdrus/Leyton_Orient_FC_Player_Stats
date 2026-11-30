@@ -38,7 +38,7 @@
       <div class="fl">
         <div class="f f-range"><label for="f-minutes">Minimum minutes</label>
           <div class="pair"><input type="range" id="f-minutes" name="min_minutes_slider" aria-label="Minimum minutes"><input class="ctl num" type="number" id="f-minutes-num" name="min_minutes" aria-label="…or type the minutes"></div>
-          <div class="ends"><span>450</span><span id="minutes-max"></span></div></div>
+          <div class="ends"><span id="minutes-min">270</span><span id="minutes-max"></span></div></div>
         <div class="f f-range"><label for="f-age">Maximum age</label>
           <div class="pair"><input type="range" id="f-age" name="max_age" aria-label="Maximum age"><output id="age-out" class="val"></output></div>
           <div class="ends"><span>18</span><span>40 (no cap)</span></div></div>
@@ -48,6 +48,17 @@
         <div class="f"><label for="f-scout">Scout verdict</label><select class="ctl" id="f-scout" name="scout"></select></div>
         <div class="f" id="style-wrap"><label for="f-style">Playing style</label><select class="ctl" id="f-style" name="style"></select></div>
         <div class="f" id="strong-wrap"><label>&nbsp;</label><label class="switch" id="sw-strong"><input type="checkbox" id="f-strong" name="strong_only"><i></i>Strong only</label></div>
+      </div>
+      <div class="fl pl-form" id="pl-form">
+        <div class="f f-wide"><span class="lbl" id="form-l">Form (this season, UK &amp; Irish leagues)</span>
+          <div class="form-ticks" role="group" aria-labelledby="form-l" id="form-ticks">
+            <label data-tip="Top 20% = better than 80% of games at his position in his league (club Overall per game)"><input type="checkbox" value="f5">3+ of last 5 games in the top 20%</label>
+            <label data-tip="Top 20% = better than 80% of games at his position in his league (club Overall per game)"><input type="checkbox" value="f10">6+ of last 10 games in the top 20%</label>
+            <label data-tip="His last 5 games average 20+ points above the 5 before (&quot;better than %&quot;)"><input type="checkbox" value="rise">Rising</label>
+            <label data-tip="Under 23: 200+ minutes in his club's last 5 games, at least double the 5 before"><input type="checkbox" value="br">Breaking through (U23)</label>
+            <label data-tip="Any age: 200+ minutes in his club's last 5 games, at least double the 5 before"><input type="checkbox" value="up">More minutes, any age</label>
+          </div>
+          <div class="note" id="form-off" hidden>Form: this season only.</div></div>
       </div>
       <div class="fl fl-money">
         <div class="f"><label>&nbsp;</label><label class="switch" id="sw-money"><input type="checkbox" id="f-money" name="money"><i></i>Show affordability (modelled)</label></div>
@@ -90,6 +101,12 @@
     <div id="pl-hidden"></div>
     <div class="tw" id="tw"><table><thead id="pl-head"></thead><tbody id="pl-body"></tbody></table></div>
     <details id="about"><summary>About this list</summary><div id="about-body"></div></details>
+  </div>
+
+  <div class="card" id="form-unranked" style="margin-top:18px" hidden>
+    <h2>In form, not ranked yet</h2>
+    <div class="sub">Under the ranking minutes (180+ played). Score for the minutes played, not ranked.</div>
+    <div id="fu-body"></div>
   </div>
 
   <div class="card" id="not-ranked" style="margin-top:18px">
