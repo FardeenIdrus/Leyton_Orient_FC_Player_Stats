@@ -146,6 +146,10 @@ The owner works on the same Mac while builds and tests run. Keep the load low.
   has finished.
 - **After a manual `docker compose stop`, containers do NOT come back on reboot**
   (`restart: unless-stopped` honours the stop). Start them with `up -d` (or `deploy.sh`).
+- **Two player-link lists never travel with a deploy** (gitignored: real names + the providers'
+  own ids): `data/reference/impect_player_overrides.csv` and `data/reference/skillcorner_links.csv`
+  (owner 2026-11-30). After changing either on the Mac, copy it to `/opt/lofc/data/reference/`
+  (`scp data/reference/<file> root@SERVER:/opt/lofc/data/reference/`); the next data refresh uses it.
 - **`secrets/` never travels with a deploy** (gitignored). Copy the Google service-account key
   by hand into `/opt/lofc/secrets/`, owned by UID 1000 (the container user).
 - **A stale local database produces phantom bugs.** Resync before investigating numbers.

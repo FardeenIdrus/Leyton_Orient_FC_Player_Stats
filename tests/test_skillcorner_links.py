@@ -4,7 +4,7 @@
    leagues, 2024/25-2025/26 only), so for 2026/27 and every other league it never ran -- e.g.
    Ethan Pye (Stockport): SkillCorner DOB 2003-01-27, ours 2003-11-27, no physical data. The
    SkillCorner name index now also holds every league season's squad players.
-2. A manual list (reference/skillcorner_links.csv) for the cases no rule can safely make,
+2. A manual list (data/reference/skillcorner_links.csv, kept out of git) for the cases no rule can safely make,
    keyed by SkillCorner's own player id. Every row is checked by a person.
 """
 import pandas as pd
@@ -60,3 +60,10 @@ def test_the_link_list_file_has_its_columns():
 def test_the_link_list_has_one_row_per_skillcorner_player():
     links = sc.load_links()
     assert links["skillcorner_player_id"].is_unique
+
+
+def test_the_link_list_lives_beside_the_impect_list_out_of_git():
+    from pathlib import Path
+    from lofc.config import settings
+    assert sc.LINKS_PATH == Path(settings.reference_data_dir) / "skillcorner_links.csv"
+    assert "data/reference/skillcorner_links.csv" in Path(".gitignore").read_text()

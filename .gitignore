@@ -49,6 +49,8 @@ analysis/
 # Curated Impect player-name override list (real player names + Impect internal
 # ids derived from the licensed feed; never public, re-derivable — see analysis/step3/)
 data/reference/impect_player_overrides.csv
+# Checked SkillCorner -> our player list (owner 2026-11-30): same reason, never in git
+data/reference/skillcorner_links.csv
 
 # Impect's official KPI glossary (licensed IP — displayable in our tool, not republishable)
 data/reference/impect_definitions.csv

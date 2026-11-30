@@ -22,7 +22,9 @@ from lofc.model.valuation import _dob_name_match, _norm
 from lofc.store.load import get_engine
 
 
-LINKS_PATH = __import__("pathlib").Path(__file__).resolve().parent.parent / "reference" / "skillcorner_links.csv"
+# Kept OUT of git, beside the Impect override list (owner 2026-11-30): real names and
+# SkillCorner's own ids from the licensed feed. Copied to the server by hand (DEPLOY.md).
+LINKS_PATH = __import__("pathlib").Path(settings.reference_data_dir) / "skillcorner_links.csv"
 
 
 def load_links() -> pd.DataFrame:
