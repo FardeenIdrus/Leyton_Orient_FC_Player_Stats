@@ -4,8 +4,8 @@
 > SkillCorner physical data → every player rated **1–5 on Leyton Orient's own framework**, plus
 > Transfermarkt contracts, squads, loans and injuries, and the club's scouting sheet.
 > **Live** at https://lofc-recruitment.duckdns.org (the new web front end) and in daily use.
-> **Current focus:** correctness and clarity of the live site; retiring the old Streamlit site
-> (still on a fallback address). What is open: [`plan/TASKS.md`](plan/TASKS.md).
+> **Current focus:** correctness and clarity of the live site (the old Streamlit address was
+> retired 2026-11-23; its code is still in the repo, TASKS N27). What is open: [`plan/TASKS.md`](plan/TASKS.md).
 
 ## What it does
 
@@ -30,13 +30,15 @@ Sign in at the live address. Pages, as grouped in the navigation rail:
 
 | Group | Page | What it is |
 |---|---|---|
-| Find | **Players** | The ranked list (season, position, leagues, Rank as, more filters, metric filters) and the player card |
+| Find | **Players** | The ranked list (season, position, leagues, Rank as, more filters, metric filters, form filters) and the player card (incl. Game performances) |
+| Find | **Fixtures** | Every UK & Irish game in the next 7 / 14 days or past 3 weeks, which players to watch and why; assign scouts; Scout plan tab with one Excel per scout |
 | Find | **Squads & loans** | Every registered squad member: contract, loan, minutes, rating |
 | Assess a player | **Compare** | Up to three players of one position, side by side; remembers the last comparison; download |
-| Assess a player | **Scout reports** | The club's scouting sheet beside each player's rating; Data vs scout and Squad role filters |
+| Assess a player | **Similar players** | The closest players to one player, with a per-measure breakdown |
+| Assess a player | **Scout reports** | The club's scouting sheet beside each player's rating; search by player, club or game; By club tab |
 | Decide | **Watchlist** | Tracked targets with form, injury, contract and rating |
 | Decide | **Report** | One-page player report: one wide sheet, downloads made in the browser (authored or data-only), photo, availability rows, scout verdicts, drafts kept in that browser; search lists every player A–Z |
-| Decide | Assess · Sign-off | Show "Currently building" on the new site; still on the old site |
+| Decide | Assess · Sign-off | Show "Currently building" (were on the retired Streamlit site) |
 | Analysis | **Physical** | SkillCorner leaders, Two metrics chart, Leyton Orient squad (Physical \| Performance, Excel download) |
 | Analysis | **Club vs League One** | Where Orient fall short of a top-6 League One side, and who could close the gap |
 | Reference | What goes into each rating · How playing styles work · Glossary | The rules and definitions, in the providers' words |
@@ -67,8 +69,8 @@ cp .env.example .env                   # provider credentials + SESSION_SECRET
 docker compose up -d db app web        # Postgres, the pipeline/test container, the web site
 ```
 
-Open **http://localhost:8600** (the web site; reloads on save). The old Streamlit dashboard is
-the `dashboard` service on :8501, kept only while the fallback address exists.
+Open **http://localhost:8600** (the web site; reloads on save). The local `dashboard` service
+(:8501, old Streamlit app) is no longer used; it goes with the Streamlit cleanup (TASKS N27).
 
 **Do not build the local database from the providers.** Resync it from the server first
 (command in [`DEPLOY.md`](DEPLOY.md) → "Two machines"): the server refreshes twice a week, the

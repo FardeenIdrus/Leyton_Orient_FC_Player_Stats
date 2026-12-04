@@ -1395,34 +1395,70 @@ with "no sideways scrolling" in the same sentence — ask what he means. Not bui
   not in the feed. Top speed stays PSV-99 Top 5.
 - Full dated notes: "2.36 front-end notes" at the end of this work log.
 
-### 2026-11-23 (night) — per-match Impect scores; Game performances; Watchlist Last 5 (built locally, not deployed)
+### 2026-11-30 → 12-04 — Fixtures redesign + scout plans; player matching; PL2 270 minutes; unranked scores; form filters
+
+- **Scout plans (N33; 84a3de2, pushed 2026-12-04, deploying).** Migration f6a2c8d4e913 (`fixture_watch`).
+  `store.fixtures` set_watch / watch / watch_lists (unassigning clears the list). API: game watch
+  lists, POST `/api/fixtures/watch` and `/watch/set`, GET `/api/fixtures/plan.xlsx` (one scout;
+  a scout may download only his own) and `/plans.xlsx` (head of recruitment). `scout_view` (D3):
+  a scout login receives only his own games' scout and watch list. Page: All games / Scout plan
+  tabs, Watch column (Sign / MP pre-ticked on assign), Edit players in the plan, Any assigned,
+  ~15% larger text, colgroup + fixed table layout so columns align, filters in three coloured
+  sections. Suite 3402 passed; harness fixtures 1280/1440/1920 pass (incl. a write test that
+  assigns and removes a test scout).
+- **Players form filters (160e457, LIVE).** The Fixtures signals on Players (this season, UK &
+  Irish leagues); ranked players keep their season rank; a Form column; "In form, not ranked
+  yet" list for 180+ minute players.
+- **Unranked scores (cea59f2, LIVE).** 180+ minutes under the ranking minutes: scored live
+  against the ranked players (`scorecard.unranked_*`, `loaders.load_unranked`), never stored or
+  ranked; player page opens; Fixtures shows score + minutes.
+- **PL2 ranked from 270 minutes (fe11a6a, LIVE).** `leagues.rank_minutes`; every message names
+  the league's number. Mac sample: PL2 ranked players 106 → 292.
+- **Player matching (12620da, e008eaa, LIVE).** SkillCorner same-name rescue for every league and
+  season (`build_neutral.skillcorner_name_index`) plus a checked link list kept out of git
+  (`data/reference/skillcorner_links.csv`, copied by scp). Scout reports: middle-name /
+  short-first-name variant with an exact birth date. Squads & loans joins Transfermarkt rows by
+  club and name. Server rebuild after deploy: SkillCorner coverage 90–92%.
+
+### 2026-11-27 — Fixtures page; Scout reports by club; Game performances one table; all UK & Irish match pulls (deployed)
+
+- Fixtures (N30, d8aac0a … 2965e0e): Next 7 / 14 days, Past 3 weeks; views; filters (leagues,
+  regions, days, scouts, verdicts, form, Overall, age, position, watchlist, at least N); By
+  game / player / scout; assign any typed name; games added by hand; suggested report links;
+  Excel per region; stated player order (no hidden weights); instant tooltips; filters remembered.
+- Scout reports (N31, 5896fde): search matches club and either team in the game; By club tab.
+- Game performances (N26, 586b537): one table (Score, Band 1 to 5, Better than).
+- Match pull for every UK & Irish league (N28); KPI re-pull bug fixed (N29, 6e81b7e: a pull
+  had re-pulled 1,766 matches' KPIs; next pull 37 calls).
+
+### 2026-11-23 (night) — per-match Impect scores; Game performances; Watchlist Last 5 (deployed)
 - Migration f3a9d2c6b814. `ingest/impect_matches.py`: one call per league for the fixtures, one per played match not pulled yet (or recalculated since); scores IMPECT_SCORE_PACKING / OFFENSIVE_… / DEFENSIVE_…; raw match totals (owner A); percentile = share of the other 45+ minute games at that position in that league season strictly lower; level on the whole number shown. Linking via `position_shares._linked_ids`. Pipeline step "Match scores". Mac: Scottish Premiership 2026/27 pulled for the check only (81 calls; local rows).
 - Check vs Impect's own chart (owner's screenshot, Lyall Cameron): levels 6/6, % within 2–10 points.
 - `core/game_performances.py`; card endpoint `/api/card/…/games` + section; Watchlist Last 5 / In form (Contract column dropped, owner).
 
-### 2026-11-23 (evening) — Watchlist redesign; old Streamlit site retired (built locally, not deployed)
+### 2026-11-23 (evening) — Watchlist redesign; old Streamlit site retired (deployed)
 - Migration e7b2c4d9f031 (nullable columns + watchlist_dismissed; statuses renamed; no rows merged or deleted). `store.watchlist`: one entry per player (`load` keeps each player's latest row; `add` refuses a player already on the list; `update` edits the latest row and stamps stage / note changes; `remove` takes every row of the player); `dismiss` / `dismissed_report_ids`.
 - `core.watchlist_page`: latest_reports, suggestions (latest verdict Sign / Monitor Priority, not watched, not dismissed; 30 days default — 187 players qualified on the Mac copy, 45 in 30 days), changes (scout report after he was added, rating ±0.10 vs the snapshot, club move, injured now, contract < 6 months), group_rows (our best from the Club vs League One level, L1, reference only), tiles. API and page rewritten; Market value switch removed; card's Add records the user and a snapshot.
 - Harness: controls inside `[data-writes]` count as writes (an auto-saving stage dropdown changed the Mac copy's watchlist during a check run before this rule — Mac only; restore commands given to the owner).
 - Old site: Caddy block, OLD_DASHBOARD_DOMAIN, `dashboard` service and deploy.sh's start of it removed; DEPLOY.md updated (rollback = previous commit + deploy.sh).
 
-### 2026-11-23 (later) — Club vs League One Gap closed on raw values (built locally, not deployed)
+### 2026-11-23 (later) — Club vs League One Gap closed on raw values (deployed)
 - Owner approved raw values on every tab (other leagues' percentiles were being subtracted from League One's). `club_vs_league.raw_profile` (shortfall measures from the League One percentile comparison, raw ours vs raw top-6 median), `gap_closed` = per-measure share closed (0–1), weighted by Overall weight × `gap_size` (|gap| ÷ League One sd at the position). Decision B (owner 2026-11-23) after real data showed near-zero gaps (Pressures 0.08 sd) counting as much as large ones (Sprints 1.92 sd) under plain weights.
 - API: `raws(season)` source (player_metrics_neutral rating measures), `_spreads`, raw profiles in `_base` and for a picked player. `OWN_LEAGUE_NOTE` and its line removed. Fold-out mini table in raw units, "Share closed" column.
 - Tests: core, web, real-data recomputation from the database (raw values + League One sd); harness checks updated.
 
-### 2026-11-23 — Squads club search and equal View buttons; phase switch in "Every metric" (built locally, not deployed)
+### 2026-11-23 — Squads club search and equal View buttons; phase switch in "Every metric" (deployed)
 - Squads: `squad_lists.build_page` options gain `all_clubs` (club + league, squad view, every league); the Club box is a combobox (`squads.js` clubList / pickClub): empty = this league's clubs, typed = every league's, a pick sets league + club. View buttons flex equally (the 2026-11-20 full-width filter bar had stretched the box, not the buttons).
 - Card: `squad.phase_values` reads SkillCorner's In / Out of possession per-90 values (`player_detail_metrics`, phys_tip. / phys_otip.) for him and ours; `metric_matrix` adds `phases`; the page switches rows without re-rendering.
 - Harness: the generic exerciser skips controls inside a closed <details> (Chrome gives them a box, they cannot be clicked).
 
-### 2026-11-20 (evening) — Against our players on raw values; rows at the position; Players More filters (built locally, not deployed)
+### 2026-11-20 (evening) — Against our players on raw values; rows at the position; Players More filters (deployed)
 - Owner: the 2B build left "Against our players" nearly empty outside League One. Now "Every metric, player by player" shows RAW values (per 90, %, m, km/h) for him and every one of ours, any league, green best / red worst (lower-is-better flipped), for every target; the "Physical, raw values" table it replaces is removed. "vs ours" on the card = his raw value minus our median raw value at the position (`squad.orient_raw_median`), number only. Percentile parts (rank, radar Orient line, better/worse) unchanged (2B).
 - Register N10: `squad.position_rows` / `rated_rows(sid, position)`: every player on his row at the card's position; "Not rated at <position>" otherwise. Compare's Orient line and the card radar use it too.
 - Players "More filters": 4-column grid, labels on one line, controls one height, "Reset filters" (minutes, age, foot, contract, loan, scout, style, strong only, affordability).
 - Tests: full suite 3,274 passed before the filter/CSS work; card 142 + Players 152 browser actions pass.
 
-### 2026-11-20 (later) — no ranking across leagues on Players, card and Compare; Similar players in the nav (built locally, not deployed)
+### 2026-11-20 (later) — no ranking across leagues on Players, card and Compare; Similar players in the nav (deployed)
 
 - **Players (audit HIGH 1, owner: tabs).** One tab per chosen league, each ranked within its
   league; `league=` in the URL; CSV one block per league with "League" and "Rank in league".
@@ -1441,7 +1477,7 @@ with "no sideways scrolling" in the same sentence — ask what he means. Not bui
 - Checks: full suite 3,274 passed / 0 failed; browser harness Players 148, Compare 123, card 141,
   Similar 56 actions, 0 failures (harness updated for tabs, 2B, CSV header).
 
-### 2026-11-20 — Similar players on Mahalanobis + its own page; Club vs League One other leagues; cross-league audit (built locally, not deployed)
+### 2026-11-20 — Similar players on Mahalanobis + its own page; Club vs League One other leagues; cross-league audit (deployed)
 
 - **Similar players (owner decisions B, E, F; page at the owner's request).** Distance = weighted
   Mahalanobis on within-league z-scores, correlation shrunk with Ledoit–Wolf (fallback: pairwise,
@@ -1462,7 +1498,7 @@ with "no sideways scrolling" in the same sentence — ask what he means. Not bui
 - Checks: full suite 3,221 passed / 0 failed; browser harness Similar 48, card 141,
   Club vs League One 196 actions, 0 failures (harness updated for decision A and the new page).
 
-### 2026-11-16 — Squads & loans rebuilt (owner-approved full scope; built locally, not deployed)
+### 2026-11-16 — Squads & loans rebuilt (owner-approved full scope; deployed)
 League (all 25 Impect leagues) → Club → squad = every player with Impect minutes AT THAT CLUB this
 season (new `impect_squad_minutes`, migration d3e8a1c5f720, `model/squad_minutes.py`, pipeline step
 "Squad minutes" after "Current club"; built from the landed averages files, linked with
@@ -1474,7 +1510,7 @@ minutes add up to `player_metrics_neutral` for every player in 2025/26 (0 of 4,8
 movers); 2026/27 differs on the Mac only because its landed files are from 7 Sep while the database
 copy is from 9 Nov — the page then uses the combined table for that league (guard `merge_minutes`).
 
-### 2026-11-16 — outfield rating split 65 : 35 (owner-approved; built, Mac rescored, server pending)
+### 2026-11-16 — outfield rating split 65 : 35 (owner-approved; deployed)
 
 Outfield Performance : Physical in `objective_composite` = **65 : 35** (was the club document's
 40 : 30 = 57 : 43). `club_framework._RAW_OUTFIELD` Performance 0.455, Physical 0.245 (same 70 of

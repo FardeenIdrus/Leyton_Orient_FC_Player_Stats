@@ -3,7 +3,7 @@
 > **What this is.** The brief every builder of the web front end follows: layers, shared
 > helpers, rules, testing. **Current state:** live on the main address since 2026-11-10
 > (FastAPI + Jinja + plain JavaScript, design = mockup v5, `club_docs/design/mockup_v5.html`,
-> local only). The old Streamlit site is a fallback until it is retired (`plan/TASKS.md` X1).
+> local only). The old Streamlit address was retired 2026-11-23 (its code remains, TASKS N27).
 > Assess and Sign-off show "Currently building". Keep this file current.
 
 ## Shape
@@ -65,7 +65,7 @@ as Streamlit. Resync the local database from the server before judging any numbe
    no StatsBomb in UI text, short labels, provider definitions, no league-weighting caveats,
    `objective_composite` is the ranking and scout input never changes it, thin peer pools
    (< `MIN_PEERS_FOR_RANKING`) are never shown as a rating: every percentile and band is "—" and
-   one line says why ("Not rated: only N <Position>s in <League> with 450+ minutes (needs 10)");
+   one line says why ("Not rated: only N <Position>s in <League> with <ranking minutes>+ minutes (needs 10)"; 450, Premier League 2 270);
    a midfielder rated in the combined midfield pool is tagged "Rated against all midfielders"
    and gets no rank. Strengths / Watch-outs: strongest = top ceil(n/2), at most 3; weakest = the
    rest, at most 3; a metric is never in both (`core/card.split_strong_weak`).
@@ -112,12 +112,13 @@ Minimal text. A number may get a short label or one line. Never several sentence
 |---|---|---|---|
 | Find | Players + player card | Live. Players: one tab per chosen league, each ranked within its league (owner 2026-11-20; `league=` in the URL; CSV one block per league with "League" and "Rank in league"). Card: "vs ours" columns (incl. All tracked and Other physical), Strengths / Watch-outs, "Against our <position>" (ratings compared only with ours rated in his league that season, owner 2B; "Every metric, player by player" and "vs ours" are RAW values for every target, green best / red worst, owner 2026-11-20; rows at the card's position only). Players "More filters": 4-column grid + "Reset filters" (owner 2026-11-20) | `core/players_pool.py`, `core/card.py`, `core/squad.py` · `api/players.py`, `api/card.py` |
 | Assess a player (nav, owner 2026-11-20) | Similar players `/similar` (Season + player search) and `/similar/<p>/<c>/<s>` | The card's list + filters, one match broken down, Open in Compare; the card's "How these are matched →" / "Why" open it on a player. JSON `/api/similar/<p>/<c>/<s>`; the card section uses `/api/card/<p>/<c>/<s>/similar` | `core/similar.py` · `api/similar.py` |
+| Find | Fixtures `/fixtures` | Live 2026-11-27; scout plans 2026-12-04 (N33): All games / Scout plan tabs, Watch ticks per game, one Excel per scout (`/api/fixtures/plan.xlsx`, `/plans.xlsx`), a scout login sees only his own games; filters remembered | `core/fixtures.py`, `store/fixtures.py` · `api/fixtures.py` |
 | Find | Squads & loans | Live; rebuilt 2026-11-16: League → Club → squad (Impect minutes at the club + Transfermarkt-registered), views Squad / Loans in / Loans out, CSV | `core/squad_lists.py` · `api/squads.py` |
 | Assess a player | Compare | Live; up to 3 players, each with his own season (`a_season=`; owner 2026-11-20) — when leagues/seasons differ: no best/worst colours, no deltas, one line "Ratings and percentiles are within each player's own league and season."; Orient line only beside League One players of its season, from ours rated in League One; opening picks from one league; remembers the last comparison; download | `core/compare.py` · `api/compare.py` |
 | Assess a player | Scout reports | Live; Data vs scout and Squad role filters; Refresh reads the sheet | `core/scout_reports_page.py` · `api/scout_reports.py` |
 | Decide | Watchlist | Redesigned 2026-11-23: one shared list, one entry per player, stages, owner (user account), next step, due date, shared notes, optional drop reason; Suggested from scout reports; grouped by position with our best (L1) for reference; What changed since added; News placeholder; CSV | `store/watchlist.py` · `core/watchlist_page.py` · `api/watchlist.py` |
 | Decide | Report | Live; one wide sheet; authored / data-only downloads made in the browser; photo; availability rows; scout verdicts; drafts in the browser; search lists every player A–Z | `core/report_page.py` · `api/report.py` |
-| Decide | Assess, Sign-off | **"Currently building"** (`templates/page.html`); still on the Streamlit fallback | — |
+| Decide | Assess, Sign-off | **"Currently building"** (`templates/page.html`); were on the retired Streamlit site | — |
 | Analysis | Physical | Live; leaders; Two metrics (medians, "Better on both", top 5, min-minutes slider, find list, lower-is-better axes reversed); Orient squad Physical \| Performance + Excel | `core/physical_page.py` · `api/physical.py` |
 | Analysis | Club vs League One | Live; rules in `docs/methodology.md` | `core/club_vs_league.py` · `api/club_vs_league.py` |
 | Reference | What goes into each rating (Excel download) · How playing styles work · Glossary | Live | `api/reference.py` |

@@ -2,9 +2,10 @@
 
 > **What this is.** How the platform is built: data sources, the pipeline, the running
 > services, the code layout, the database and where every metric comes from.
-> **Current state (2026-11-16):** 25 leagues; the pipeline runs on the server Mon + Thu; the
-> new web front end (FastAPI) serves staff; the old Streamlit dashboard is a fallback until it
-> is retired. Scoring: `docs/methodology.md` · web front end: `docs/frontend.md` · server,
+> **Current state (2026-12-04):** 25 leagues; the pipeline runs on the server Mon + Thu; the
+> web front end (FastAPI) is the only site (the Streamlit address was retired 2026-11-23; its
+> code remains, N27). Per-match Impect scores for every UK & Irish league feed Game
+> performances and Fixtures (monitoring only, never scoring). Scoring: `docs/methodology.md` · web front end: `docs/frontend.md` · server,
 > schedules, deploys: `DEPLOY.md` · open work: `plan/TASKS.md`.
 
 ## What the system is
@@ -44,10 +45,15 @@ must key on the full triple or deduplicate deliberately.
 | **SkillCorner** | Physical/tracking metrics (`get_physical`, `group_by=player`), in/out-of-possession splits for display, matches tracked (`count_match`) | `skillcorner` client; parquet under `data/raw/skillcorner/`. 14 editions: Championship, League One, League Two, National League, Premier League 2, Scottish Premiership (2025/26, 2026/27) and Irish Premier Division (2025, 2026) | Mon + Thu (pipeline) |
 | **Transfermarkt** | Registered squads, market value, date of birth, contract expiry, height, foot, TM player id; loans (parent club, loan end); injury history | HTML scrape of squad, loan and injury pages (`transfermarkt_common.py`: polite client, fixed delay), CSVs pushed to the server | Manual, from the Mac (the server's IP is blocked — see `DEPLOY.md`) |
 | **Club scouting sheet** | Scouts' match reports (filed via JotForm into a Google Sheet) and the form's player-name list with dates of birth | Google Sheets API, `spreadsheets.readonly` scope, one `batchGet` per run | Every minute (`scripts/scout_sync.sh`), separate from the pipeline |
+| **Impect matches** | Fixture lists and per-match player scores/KPIs for every UK & Irish league (live season) | `ingest/impect_matches.py`: one call per league for the fixtures, one per played match not pulled yet | Mon + Thu (pipeline) |
 | **Club SkillCorner export** | League One team benchmarks and the LOFC squad's physical data (xlsx) | `data/reference/skillcorner/*.xlsx` | Static; loaded only if the file is present |
 
-Psychological and Medical judgements are entered by staff (the Assess page, today on the
-Streamlit fallback only), not ingested. The modelled wage grid and the wage ceilings are
+Psychological and Medical judgements are entered by staff, not ingested (the Assess page was
+on the retired Streamlit site; on the web it shows "Currently building").
+
+**Hand-checked link lists kept out of git** (licensed-feed ids; copied to the server by hand,
+`DEPLOY.md`): `data/reference/impect_player_overrides.csv` and
+`data/reference/skillcorner_links.csv` (`model/skillcorner_check.load_links`). The modelled wage grid and the wage ceilings are
 constructed reference data (`store/reference_data.py`), not a feed.
 
 **Live vs finished seasons.** Impect and SkillCorner return season-to-date aggregates, so
@@ -74,6 +80,7 @@ is idempotent and recorded in `pipeline_runs`. The stage list is built at run ti
 | 7 | Position shares | `model.position_shares` | `player_position_shares` | always |
 | 8 | Style signals | `model.style_run` | `player_style_signals` (labels only, never scoring) | always |
 | 9 | Current club | `model.current_club` | `player_current_club` (+ `reference/current_club_overrides.csv`) | always |
+| 9c | Match scores | `ingest.impect_matches` (+ `model.game_scoring`) | `impect_matches`, `player_match_scores`, `player_match_club` (monitoring only) | Impect credentials set |
 | 9b | Squad minutes | `model.squad_minutes` | `impect_squad_minutes` (minutes per club, from the landed averages files; no API call) | always |
 | 10 | Scrape squads + market values | `ingest.transfermarkt_efl` | `data/reference/transfermarkt/efl_values.csv` | EFL leagues configured and `SKIP_TRANSFERMARKT_SCRAPE` false (never on the server) |
 | 11 | Scrape loans | `ingest.transfermarkt_loans` | `player_loans` + `loans.csv` | as stage 10 |
@@ -157,7 +164,7 @@ the data changes.
 - `impect.py` — lands Impect averages and scores per iteration (live season always, finished every 30 days).
 - `impect_definitions.py` — Impect's official KPI glossary → `impect_definitions`.
 - `impect_map.py` — the 45 Impect metrics: our name → Impect column formula.
-- `impect_translate.py` — Impect rows (one per position) → one per-90 row per player; sets `rankable` (≥ 450 minutes).
+- `impect_translate.py` — Impect rows (one per position) → one per-90 row per player; sets `rankable` (≥ `leagues.rank_minutes`: 270 for Premier League 2, 450 elsewhere).
 - `impect_detail.py` — display-only Impect detail (zones, lanes, receptions, Impect scores).
 - `skillcorner_api.py` — lands SkillCorner physical data per edition (and possession splits).
 - `skillcorner_map.py` — the 24 physical metrics → SkillCorner columns; lower-is-better set.
@@ -168,6 +175,7 @@ the data changes.
 - `transfermarkt_injuries.py` — per-player injury-history scrape → `injuries.csv`.
 - `scout_sheets.py` — read-only Google Sheets fetch and content hash.
 - `scout_reports.py`, `scout_lookup.py` — pure normalisation of the report and player-name tabs.
+- `impect_matches.py` — fixtures and per-match scores/KPIs for every UK & Irish league (plus cups in the licence, fixtures only) → `impect_matches`, `player_match_scores`; then `model.game_scoring` → `player_match_club`. Monitoring only.
 - `retry.py` — retries with backoff for provider calls.
 - `transfermarkt.py`, `run.py`, `landing.py` (file helpers, still used), and the legacy-provider modules — legacy ingest, not run in production.
 
@@ -184,7 +192,8 @@ the data changes.
 - `club_crosswalk.py` — Transfermarkt club name → Impect squad name for clubs whose names differ (`reference/club_crosswalk.csv`: normalised match, hand rows kept; a clash fails loudly). `--seed` rewrites the list.
 - `club_framework.py` — the club's framework: dimension weights, per-position metric lists, archetype drops, metric successors, band formula.
 - `performance_weights.py` — the club's High/Mid/Low per-metric weights inside Performance.
-- `scorecard.py` — the 1–5 composite engine; `MIN_PEERS_FOR_RANKING = 10`, `pool_is_thin`, the midfield fallback pool (`pool_assignment`), `rank_in_pool`.
+- `scorecard.py` — the 1–5 composite engine; `MIN_PEERS_FOR_RANKING = 10`, `pool_is_thin`, the midfield fallback pool (`pool_assignment`), `rank_in_pool`; `unranked_percentiles` / `unranked_scorecards` score a 180+ minute player under the ranking minutes against the ranked players (computed live, never stored, never ranked).
+- `game_scoring.py` — the club's Performance / Physical / Overall per game (display only).
 - `scorecard_run.py` — persists the composite to `player_scorecards`; `--reconcile-assessed` repair mode.
 - `financial_resale.py` — modelled Financial Fit and Resale Potential bands.
 - `report_categories.py` — groups each position's Performance metrics into report categories.
@@ -196,7 +205,7 @@ the data changes.
 - `medical.py` — availability from injury history (evidence only, never a score).
 - `club_criteria.py` — the club's Psychological and Medical criteria per position.
 - `assessment_rules.py`, `scout_scores.py`, `assessment_status.py`, `assessed_refresh.py` — band rules, conflict resolution (signed-off wins), derived status, and recomputing `assessed_composite` after a save, sign-off or reject.
-- `scout_report_link.py` — links scout reports to players (name + date of birth, with a tolerant second tier for wrong sheet dates).
+- `scout_report_link.py` — links scout reports to players (name + date of birth, a tolerant second tier for wrong sheet dates, a middle-name / short-first-name variant with an exact birth date); links a person confirmed (`scout_report_links`) win.
 - `metric_definitions.py` — resolves each metric to Impect's official wording.
 - `impect_check.py`, `skillcorner_check.py` — read-only validation reports on landed data.
 - `user_admin.py` — rules shared by the admin CLI and the Users page.
@@ -208,6 +217,7 @@ the data changes.
 - `squads.py`, `loans.py`, `injuries.py`, `scout_reports.py` — loaders for scraped/synced data, with the guards above.
 - `assessments.py` — insert-only scout assessments plus `sign_off` and `reject`.
 - `users.py` — authentication and account management; `watchlist.py` — the watchlist.
+- `fixtures.py` — Fixtures user data: scout assignments (a user or any typed name), games added by hand, confirmed report links, players to watch per game.
 - `runs.py` — the `pipeline_runs` record and per-league failure isolation; `integrity.py` — orphan / duplicate checks.
 - `load.py` (engine helper; legacy loaders), `reference_data.py` (wage and identity reference CSVs).
 
@@ -215,6 +225,8 @@ the data changes.
 functions per page — `players_pool.py`, `card.py`, `squad.py` ("Against our <position>", "vs
 ours"), `compare.py`, `report_page.py`, `squads.py`, `scout_reports_page.py`, `watchlist_page.py`,
 `physical_page.py`, `club_vs_league.py`, `similar.py` (Similar players: card section + page),
+`fixtures.py` (Fixtures signals: in form, rising, breaking through, standouts, regions),
+`game_performances.py` (the card's Game performances),
 `infobar.py` (top-bar counts and pull dates),
 `detail_store.py`, `webcache.py`.
 
@@ -222,14 +234,15 @@ ours"), `compare.py`, `report_page.py`, `squads.py`, `scout_reports_page.py`, `w
 - `app.py` — FastAPI app factory: login, sessions, `/healthz`, `/readyz`, static files, warm-up.
 - `pages.py` — the navigation and page registry (every route is generated from it).
 - `security.py` — `current_user`, `write_user` (session + `X-LOFC-Request: 1` header on writes).
-- `api/` — one JSON module per page (players, card, similar, compare, report, squads, scout_reports, watchlist, physical, club_vs_league, reference, users).
+- `api/` — one JSON module per page (players, card, similar, compare, report, squads, scout_reports, watchlist, physical, club_vs_league, fixtures, reference, users).
 - `templates/` (Jinja page shells), `static/` (one stylesheet + ES-module JS per page, no build step).
 
 **`report/`** — `data.py` assembles one `ReportData` from stored scores and the assessment (used
 by both sites); `svg.py`, `render.py` + `templates/` are the old Streamlit download (self-contained
 HTML). The web Report builds its download in the browser from the preview sheet.
 
-**`dashboard/`** — the old Streamlit app (fallback address only): `app.py` (login gate,
+**`dashboard/`** — the old Streamlit app (address retired 2026-11-23; code kept until N27; the web
+site still uses `loaders.py` and `auth.py`): `app.py` (login gate,
 sidebar, `st.navigation`), `loaders.py` (cached DB reads; also `web_data_version()` used by the
 web caches), `auth.py` / `session.py` / `cookie_auth.py` / `login_throttle.py` (roles, login,
 throttle — the web site reuses `auth.can` and `login_throttle`), `tabs/` (one module per page:
@@ -239,12 +252,15 @@ reference pages, Users; Methodology hidden by `SHOW_METHODOLOGY = False`).
 ## Database (Postgres 16)
 
 Schema source of truth: `src/lofc/store/models.py`; history in `alembic/versions/`
-(34 migrations, head `a1d4f6b8c902` — scorecard peer pool — as of 2026-11-16).
+(41 migrations, head `f6a2c8d4e913` — Fixtures players to watch — as of 2026-12-04).
 
 ### Scoring and metrics (pipeline-derived, rebuilt each run)
 
 | Table | Grain | Holds |
 |---|---|---|
+| `impect_matches` | one per Impect fixture | League fixture (played or not), score, when its scores and KPIs were pulled |
+| `player_match_scores` | player × match | IMPECT / Offensive / Defensive raw match totals and each game's percentile within league + season + position (45+ min). Monitoring only |
+| `player_match_club` | player × match | The club's Performance / Physical / Overall per game and their percentiles. Display only, never scoring |
 | `player_metrics_neutral` | player × league × season | The combined metric table every score reads: identity, minutes, `rankable`, plus one nullable column per registry metric |
 | `player_scorecards` | player × league × season × archetype | **The ranking.** 1–5 bands per dimension, `objective_composite` (Performance + Physical, the default ranking), `full_composite` (adds modelled Financial/Resale), `assessed_composite` (adds Psychological + Medical, NULL until both scout dimensions exist), weight-covered columns, advisory `veto` / `below_min_composite`, `peer_pool` (`position` / `midfield`) and `peer_pool_size` |
 | `player_detail_metrics` | player × league × season × metric (long) | Display-only detail: Impect zones/receptions/scores, SkillCorner possession splits (`phys_tip.*`, `phys_otip.*`) |
@@ -296,7 +312,12 @@ Schema source of truth: `src/lofc/store/models.py`; history in `alembic/versions
 | `users` | one per account | Username, name, role (`scout`/`medical`/`head_of_recruitment`/`admin`), scrypt hash, active flag, lockout state, `must_change_password`. Never deleted, only deactivated |
 | `scout_assessments` | one per assessor × player × league × season × dimension | Band, status (`draft`/`submitted`/`signed_off`/`rejected`), reviewer, reason, narrative fields. Deliberately not unique on the player-dimension key |
 | `scout_criterion_scores` | assessment × criterion | Per-criterion 1–5 score or pass/fail |
-| `watchlist` | player × league × season | Status and note; foreign key to `players` |
+| `watchlist` | player × league × season | Stage, note, who added him, snapshot; foreign key to `players` |
+| `watchlist_dismissed` | one per dismissed suggestion | A "Suggested from scout reports" entry someone dismissed (keyed by the report) |
+| `fixture_assignments` | one per game | The scout for a game: a user, or any typed name (`scout_name`) |
+| `manual_fixtures` | one per game added by hand | Cup / friendly games outside the licence |
+| `fixture_watch` | game × player | The players the game's scout is to watch (unassigning clears them) |
+| `scout_report_links` | one per report | A person's confirmed player for a scout report; the relink stage keeps it |
 
 Derived tables are clear-then-insert (whole table, or per league-season), so a re-run rebuilds
 them exactly. User-data tables are read through LEFT JOINs so a rebuild never drops a watched or
@@ -312,8 +333,8 @@ registry columns belong to the retired legacy provider and are NULL in every row
 
 **Impect derivation.** Impect gives per-match-equivalent averages, one row per position
 played. A season total is `average × matchShare` summed over the player's position rows;
-per-90 is total ÷ minutes × 90; ratios are computed from season totals. Players under 450
-minutes are stored but not `rankable`.
+per-90 is total ÷ minutes × 90; ratios are computed from season totals. Players under the
+ranking minutes (270 Premier League 2, 450 elsewhere) are stored but not `rankable`.
 
 **SkillCorner derivation.** Season per-appearance averages per player, converted to per 90
 (`to_per90`); speeds and metres per minute are left as they are. Where SkillCorner has no
@@ -353,9 +374,13 @@ physical detail). It never runs a pipeline stage.
   `player_metrics_neutral`), merged with bio and styles; ranked on
   `player_scorecards.objective_composite` for the selected season, or optionally on
   `assessed_composite`. A pool with fewer than `MIN_PEERS_FOR_RANKING` (10) players is not
-  rated (shown as "—" with one line saying why). `core/players_pool.py`.
+  rated (shown as "—" with one line saying why). Form filters (this season, UK & Irish leagues)
+  read the Fixtures signals and keep each player's season rank; a second list holds in-form
+  players under the ranking minutes. `core/players_pool.py`.
 - **Player card** — stored percentiles and bands, "vs ours" against Orient's players at the
-  position, Strengths / Watch-outs, physical tables, scout reports, injuries. `core/card.py`, `core/squad.py`.
+  position, Strengths / Watch-outs, physical tables, scout reports, injuries, Game performances.
+  A 180+ minute player under the ranking minutes gets a score for his minutes (never a rank;
+  `dashboard/loaders.load_unranked`). `core/card.py`, `core/squad.py`.
 - **Squads & loans** — `transfermarkt_squads` + `player_loans`, with ratings carried across.
 - **Scout reports** — `scout_reports`, keyed for freshness on `scout_sync.digest`. Its Refresh
   button reads the sheet directly, so the web containers also mount the read-only key.
@@ -366,7 +391,11 @@ physical detail). It never runs a pipeline stage.
   percentiles, minutes-weighted (`core/club_vs_league.py`).
 - **Glossary** — `impect_definitions` plus `glossary_data`; **Watchlist** — `watchlist` joined to
   scores, injuries and contracts.
-- **Assess / Sign-off** (Streamlit fallback) — write `scout_assessments` /
+- **Fixtures** — `impect_matches` + manual games, players from the scorecard, `player_match_club`
+  (form signals), scout reports and the Fixtures user tables; a scout login gets only his own
+  games' scout and watch list (`api/fixtures.scout_view`). Scout plan Excel per scout.
+  `core/fixtures.py`, `web/api/fixtures.py`.
+- **Assess / Sign-off** (retired Streamlit site; not yet on the web) — write `scout_assessments` /
   `scout_criterion_scores` through `store.assessments`, then `model.assessed_refresh` updates
   `assessed_composite`. `objective_composite` is never touched by scout input.
 

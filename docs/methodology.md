@@ -3,9 +3,9 @@
 > **What this is.** How a player goes from provider data to a 1–5 rating, a ranked list and
 > (opt-in) an affordability verdict, plus the rules of the Club vs League One page. Every number
 > is computed by the code named alongside it; the site's **What goes into each rating** page
-> shows the same rules. **Current state (2026-11-16):** 39 scored metrics (32 Impect + 7
-> SkillCorner), peer-pool floor of 10 with a midfield fallback pool, no league-strength
-> adjustment. Where each metric comes from: `docs/architecture.md`.
+> shows the same rules. **Current state (2026-12-04):** 39 scored metrics (32 Impect + 7
+> SkillCorner), peer-pool floor of 10 with a midfield fallback pool, ranking minutes 450
+> (Premier League 2: 270), unranked scores from 180 minutes, no league-strength adjustment. Where each metric comes from: `docs/architecture.md`.
 
 The guiding principle: percentile ranking within honest peer groups does the core work.
 Machine learning is used in one place only, the market-value regression (§8).
@@ -51,9 +51,19 @@ positions map to eight groups: Goalkeeper, Centre Back, Full Back (left or right
 Forward. Left and right are added together before choosing, so a player who split time
 across both wings counts as a winger.
 
-**The 450-minute floor.** Only players with **450+ minutes** (about five full matches) are
+**The ranking minutes.** Only players with **450+ minutes** (about five full matches) are
 *rankable*. Below that a per-90 rate is noise: one goal in a 20-minute cameo reads as 4.5
-per 90. The minimum-minutes filter never goes below 450.
+per 90. **Premier League 2 ranks from 270 minutes** (every season; owner 2026-11-30): its
+players rotate and loan out, so 450 left too few pools of 10. One rule, `leagues.rank_minutes`
+(`RANK_MINUTES = {903: 270}`, default 450); the Players minutes filter defaults to each
+league's own number and never goes below 270.
+
+**Players under the ranking minutes (180+; owner 2026-11-30).** A player with 180+ minutes
+but under his league's ranking minutes gets a score for the minutes he has played: each of his
+metrics is placed among the ranked players of his league + season + position, then banded and
+combined exactly as in §4 (`scorecard.unranked_percentiles` / `unranked_scorecards`). It is
+computed live, never stored, **never ranked** and never in a ranked list; pages say "Based on N
+minutes. Not ranked (450+ needed)." Fixtures shows it with its minutes.
 
 ## 3. Percentiles: compare each player with his real peers
 
@@ -271,7 +281,7 @@ Central Mid metrics: Composite 3.09 against 38 on the Mac copy; **3.06 against 4
 server** after its re-score (2026-11-16 — the server's data was newer).
 
 A player who is not rated shows "—" for every percentile and band, and one line: "Not rated:
-only N <Position>s in <League> with 450+ minutes (needs 10)."
+only N <Position>s in <League> with <ranking minutes>+ minutes (needs 10)."
 
 A player's true standing ("8th of 13") is quoted only within his own pool
 (`scorecard.rank_in_pool`). The Players list is sorted by composite across whichever leagues
@@ -308,7 +318,7 @@ Head of Recruitment's 24 styles; rules in `model/styles.py`.
   aerial duels **won** (Aerial) and **successful** dribbles (1v1 — Impect records no failed
   dribbles). Every other signal correlates under 0.3 with the Performance rating (2025/26).
 - **Fit** for a style = the average percentile of its signals, against players in the same
-  position, league and season (450+ minutes; pools under 10 get none). Defensive and central
+  position, league and season (ranking minutes: 450+, Premier League 2 270+; pools under 10 get none). Defensive and central
   midfielders are compared together for style ("Central midfield") — Impect labels a
   two-man midfield as two defensive midfielders.
 - **Label:** best fit ≥ 70 with no signal below 50 → **Strong** (e.g. "Playmaker"); best fit
@@ -330,7 +340,7 @@ measure. Code: `core/similar.py`; tests `tests/test_core_similar.py`, `tests/tes
 
 | Step | Rule |
 |---|---|
-| Pool | Same season and position group, **rated** players only (an Overall from a pool of 10+, so 450+ minutes), never the player himself. **Same league** (default) or **All leagues** |
+| Pool | Same season and position group, **rated** players only (an Overall from a pool of 10+, so his league's ranking minutes), never the player himself. **Same league** (default) or **All leagues** |
 | Measures | The position's rating measures: Performance (club list, stored names) + Physical (SkillCorner). Goalkeepers: Performance only |
 | z-score | Per measure z = (value − mean) / sd (population sd) **within league + season + position** (the pool he was rated in: a thin midfield group uses all the league's midfielders, as his rating does). Lower-is-better measures (Turnovers) sign-flipped; \|z\| clipped at 3 |
 | Weight | The measure's share of Overall: its weight inside its dimension × the dimension's share (`club_vs_league.overall_weights`, read from `club_framework` at run time — outfield 65 : 35) |
@@ -485,6 +495,7 @@ latest game). Signals per player (`core/fixtures.py`):
 | In form | Top (club Overall per game better than 80% of games at his position) in 3+ of his last 5 rated games, or 6+ of his last 10 |
 | Rising | Average "better than %" of his last 5 rated games at least 20 points above the 5 before (needs 10) |
 | Breaking through | Under 23; 200+ minutes in his club's last 5 games and at least double the 5 before |
+| Minutes up | The same minutes rule at any age |
 | Not seen yet | Season Overall 3.5+ in his own league and no scout report (not shown when a report may be about him) |
 
 Filters in different groups must all be true of the same player; ticks in one group are
@@ -493,6 +504,18 @@ Reports not linked to a player (no name + birth-date match) are **suggested** by
 and linked only when a person clicks Link (`scout_report_links`, kept by the linking stage).
 Regions: by league for Scotland and Ireland, else `reference/club_regions.csv`. EFL Cup:
 fixtures only (its game scores would compare clubs of different leagues).
+
+Players in a game are listed in a stated order: watchlist, Sign / Monitor Priority, scouts
+disagree, most reasons to watch, season Overall (no hidden weights). **Past 3 weeks:** a
+**standout** had a Top game there (better than 80% of games at his position, 45+ min);
+**missed** = a standout on our radar (watchlist, Sign / MP, or never scouted 3.5+) with no
+report from that game. The same signals filter the Players page (this season, UK & Irish
+leagues; ranked players keep their season rank).
+
+**Scout plans (owner 2026-11-30, N33).** The head of recruitment assigns a scout to a game (a
+user or any typed name) and ticks the players he is to watch; Sign / Monitor Priority players
+are pre-ticked on assigning. Each scout's plan downloads as its own Excel (one file per scout,
+so no scout sees another's games); a scout login sees only his own games.
 
 ## 7. Season shown
 
