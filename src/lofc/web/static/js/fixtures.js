@@ -26,6 +26,7 @@ const NOT_ASSIGNED = '__none';    // + Days (owner 2026-11-27)
 const ANY = '__any';              // Any assigned (owner 2026-11-30, N33)
 const dayKey = g => when(g.at).toLocaleDateString('en-CA', {timeZone: 'Europe/London'});        // YYYY-MM-DD, UK date
 const open = new Set(), showAll = new Set();
+const rmAsk = new Set();         // hand-added games whose Remove is waiting for a yes (owner 2026-12-04)
 const planEdit = new Set();       // Scout plan games whose player list is open for editing
 
 const when = s => new Date(s + (s.endsWith('Z') ? '' : 'Z'));
@@ -104,7 +105,7 @@ function gamesFor(F, v = view) {
       .sort(byOrder);
     return {g, all, match, on};
   }).filter(x => (!x.on || x.match.length >= F.least)
-    && (!sel.lg.size || sel.lg.has(x.g.lg))
+    && (!sel.lg.size || sel.lg.has(x.g.lg) || (sel.lg.has(HAND) && x.g.manual))
     && (!sel.day.size || sel.day.has(dayKey(x.g)))
     // where the game is played (the home club); a club with no region is never hidden
     && (!sel.region.size || sel.region.has(x.g.region[0] || x.g.region[1]) || (x.g.region[0] == null && x.g.region[1] == null))
@@ -227,20 +228,38 @@ function assignCell(g) {
   const name = g.scout;
   if (!D.can_assign) return name ? `<span class="fx-pill as">Your game</span>${watchPill(g)}` : '';
   return `<input class="ctl fx-assign" list="fx-scouts" data-as="${esc(g.key)}" value="${esc(name || '')}" placeholder="Assign a scout"`
-    + ` autocomplete="off" aria-label="Scout for ${esc(club(g.home))} v ${esc(club(g.away))}">${watchPill(g)}`;
+    + ` autocomplete="off" aria-label="Scout for ${esc(club(g.home))} v ${esc(club(g.away))}">${unBtn(g)}${watchPill(g)}`;
 }
+// owner 2026-12-04 (N42): one click to take the scout off a game
+const unBtn = g => g.scout ? `<button type="button" class="btn small fx-un" data-un="${esc(g.key)}">Unassign</button>` : '';
 // the Watch column: ticked = his scout watches him (owner 2026-11-30, N33, D2). The head of
 // recruitment ticks; a scout sees the ticks on his own games.
 const showWatch = g => D.can_assign || !!g.scout;
+// owner 2026-12-04: every save says so; a tick with no scout says why it is greyed out
+const NEED_SCOUT = 'Assign a scout first';
+let sayT;
+function say(text, kind = 'ok') {                       // kind: ok | info | bad (bad stays until closed)
+  const m = $('fx-msg'); clearTimeout(sayT);
+  m.className = `fx-msg ${kind}`;
+  m.innerHTML = `<span>${esc(text)}</span>` + (kind === 'bad' ? '<button type="button" class="fx-msg-x" aria-label="Close">×</button>' : '');
+  m.hidden = false;
+  if (kind !== 'bad') sayT = setTimeout(() => { m.hidden = true; }, 3000);
+}
+const gameName = g => `${club(g.home)} v ${club(g.away)}`;
 function watchCell(g, p) {
   const on = ticked(g, p);
   if (!D.can_assign) return `<td class="fx-wc">${on ? '<span class="fx-tick" aria-label="To watch">✓</span>' : ''}</td>`;
-  return `<td class="fx-wc"><input type="checkbox" data-w="${esc(g.key)}|${esc(p.id)}" aria-label="Watch ${esc(p.n)}"`
+  return `<td class="fx-wc"${g.scout ? '' : ` data-tip="${NEED_SCOUT}"`}><input type="checkbox" data-w="${esc(g.key)}|${esc(p.id)}" aria-label="Watch ${esc(p.n)}"`
     + `${on ? ' checked' : ''}${g.scout ? '' : ' disabled'}></td>`;
 }
+// games added by hand (owner 2026-12-04, option A): a pill on the row, and one Leagues option
+// that lists them all whatever competition was typed; the grey line shows only the competition
+const HAND = 'Added by hand';
+const handPill = g => g.manual ? `<span class="fx-pill hand">${HAND}</span>` : '';
 function where(g) {
   const reg = [...new Set(g.region.map(r => r || 'Region unknown'))].join(' / ');
-  return `${esc(g.lg)}${g.manual ? ' (added by hand)' : ''} · ${esc(reg)}`;
+  const lg = g.manual && g.lg === HAND ? '' : g.lg;
+  return `${lg ? esc(lg) + ' · ' : ''}${esc(reg)}`;
 }
 const timeCell = (t, withDay) => `<td class="fx-time">${withDay ? `${esc(dShort(t))}<div class="note">${hhmm(t)}</div>` : hhmm(t)}</td>`;
 function gameRow(r, withDay = false) {
@@ -252,7 +271,7 @@ function gameRow(r, withDay = false) {
     + `<td class="fx-game"><div><span class="fx-chev" aria-hidden="true">›</span><b>${esc(club(g.home))}</b> v <b>${esc(club(g.away))}</b></div>`
     + `<div class="fx-where">${where(g)}</div>`
     + `<div class="fx-who">${top ? (r.on ? 'Matching: ' : 'Watch: ') + top + more : 'No one flagged'}</div></td>`
-    + `<td class="fx-counts">${counts(r) || '<span class="note">—</span>'}</td>`
+    + `<td class="fx-counts">${counts(r) || (g.manual ? '' : '<span class="note">—</span>')}${handPill(g)}</td>`
     + `<td class="fx-assign-c">${assignCell(g)}</td></tr>`;
   if (o) h += `<tr class="fx-open"><td colspan="4"><div class="fx-panel">${gameBody(r)}</div></td></tr>`;
   return h;
@@ -289,7 +308,12 @@ function gameBody(r) {
   if (showAll.has(r.g.key)) h += `<div class="fx-sub">Everyone else who has played for these clubs this season (${rest.length})</div>${HEAD(false, w)}${rest.map(p => row(p)).join('')}</tbody></table>`;
   else if (rest.length) h += `<p><button type="button" class="fx-link" data-all="${esc(r.g.key)}">Show the other ${rest.length} players</button></p>`;
   if (!r.all.length) h += '<p class="note">We hold no players for these clubs.</p>';
-  if (r.g.manual && (D.can_assign || r.g.added_by === D.me)) h += `<p><button type="button" class="fx-link" data-rm="${esc(r.g.key.slice(2))}">Remove this game</button></p>`;
+  if (r.g.manual && (D.can_assign || r.g.added_by === D.me)) {
+    const id = esc(r.g.key.slice(2));
+    h += rmAsk.has(id)
+      ? `<p class="fx-rmask"><b>${esc(`Remove ${gameName(r.g)}?`)}</b> <button type="button" class="btn small danger" data-rmyes="${id}">Remove</button> <button type="button" class="btn small" data-rmno="${id}">Cancel</button></p>`
+      : `<p><button type="button" class="fx-link" data-rm="${id}">Remove this game</button></p>`;
+  }
   return h;
 }
 // Past 3 weeks (owner 2026-11-27, option A): who covered each game, and who stood out in it --
@@ -311,7 +335,7 @@ function pastRow(r, withDay = false, scout = null) {
   let h = `<tr class="fx-row${o ? ' open' : ''}" data-k="${esc(g.key)}" tabindex="0" aria-expanded="${o}">${timeCell(when(g.at), withDay)}`
     + `<td class="fx-game"><div><span class="fx-chev" aria-hidden="true">›</span><b>${esc(club(g.home))}</b> v <b>${esc(club(g.away))}</b></div><div class="fx-where">${where(g)}</div>`
     + `<div class="fx-who">${coveredText(g)}</div></td>`
-    + `<td class="fx-counts"><div class="fx-chiprow">${chips || '<span class="note">No report, no standout</span>'}</div></td>`
+    + `<td class="fx-counts"><div class="fx-chiprow">${chips || '<span class="note">No report, no standout</span>'}</div>${handPill(g)}</td>`
     + `<td class="fx-assign-c">${n ? '<a href="/scout-reports" class="fx-link">Open Scout reports</a>' : ''}</td></tr>`;
   if (o) h += `<tr class="fx-open"><td colspan="4"><div class="fx-panel">${pastBody(r, scout)}</div></td></tr>`;
   return h;
@@ -409,7 +433,11 @@ function fillSelects() {
     `<label><input type="checkbox" value="${esc(v)}"${sel[k].has(v) ? ' checked' : ''}>${esc(v)}</label>`).join(''); };
   scoutList();
   scoutFilterList();
-  list('lg', [...new Set(D.games.map(g => g.lg))].sort());
+  list('lg', [...new Set(D.games.map(g => g.lg))].filter(v => v !== HAND).sort());
+  const nHand = D.games.filter(g => g.manual).length;      // first, only when there is one
+  if (!nHand) sel.lg.delete(HAND);
+  else $('fx-lg-list').insertAdjacentHTML('afterbegin',
+    `<label class="fx-any"><input type="checkbox" value="${HAND}"${sel.lg.has(HAND) ? ' checked' : ''}>${HAND} <span class="note">(${nHand})</span></label>`);
   list('region', D.regions);
   // the days in this window, with their number of games
   const days = {};
@@ -429,11 +457,12 @@ function fillSelects() {
 const kept = {}, KEEP_MS = 5 * 60 * 1000;
 const forget = () => { for (const k of Object.keys(kept)) delete kept[k]; };
 const write = (...a) => { forget(); return api(...a); };
-async function load(fresh = false) {
+const reload = () => load(true, true);   // after a save, in the background (owner 2026-12-04, N42)
+async function load(fresh = false, quiet = false) {
   const w = win, k = kept[w];
   if (!fresh && k && Date.now() - k.t < KEEP_MS) D = k.d;
   else {
-    $('fx-list').innerHTML = '<p class="note">Loading…</p>';
+    if (!quiet) $('fx-list').innerHTML = '<p class="note">Loading…</p>';
     let d;
     try { d = await api(`/api/fixtures?win=${w}`); }
     catch (e) { if (w === win) $('fx-list').innerHTML = `<p class="note">Could not load the games (${esc(e.message)}).</p>`; return; }
@@ -443,6 +472,7 @@ async function load(fresh = false) {
   }
   bySq = {};
   for (const [id, p] of Object.entries(D.players)) (bySq[p.sq] ||= []).push({...p, id});
+  if (quiet) { fillSelects(); draw(); return; }   // after a save: keep open games open, no Loading…
   open.clear(); showAll.clear();
   fillSelects();
   if (win !== 'past') { const r = gamesFor(filt()).sort((a, b) => b.match.length - a.match.length)[0]; if (r) open.add(r.g.key); }
@@ -498,8 +528,8 @@ function planGame(g) {
       : `<p class="note">No players ticked yet.${D.can_assign ? ' Click Edit players.' : ''}</p>`;
   }
   return `<div class="fx-plan-g"><div class="fx-plan-h"><div class="fx-time">${hhmm(t)}</div>`
-    + `<div class="fx-plan-m"><div class="fx-match"><b>${esc(club(g.home))}</b> v <b>${esc(club(g.away))}</b></div><div class="fx-where">${where(g)}</div></div>`
-    + `<div class="fx-plan-r">${who}${watchPill(g)}${btn}</div></div><div class="fx-plan-b">${body}</div></div>`;
+    + `<div class="fx-plan-m"><div class="fx-match"><b>${esc(club(g.home))}</b> v <b>${esc(club(g.away))}</b> ${handPill(g)}</div><div class="fx-where">${where(g)}</div></div>`
+    + `<div class="fx-plan-r">${who}${D.can_assign ? unBtn(g) : ''}${watchPill(g)}${btn}</div></div><div class="fx-plan-b">${body}</div></div>`;
 }
 
 // ---- wiring ----
@@ -509,9 +539,28 @@ $('fx-list').addEventListener('click', async e => {
   const pe = e.target.closest('[data-pe]');
   if (pe) { const k = pe.dataset.pe; planEdit.has(k) ? planEdit.delete(k) : planEdit.add(k); draw(); return; }
   const l = e.target.closest('[data-link]');
-  if (l) { l.disabled = true; try { await write('/api/fixtures/link', {json: {submission_id: l.dataset.link, player_id: +l.dataset.pid}}); await load(); } catch (err) { l.textContent = 'Could not link'; } return; }
+  if (l) {
+    l.disabled = true;
+    const pl = D.players[l.dataset.pid];
+    try { await write('/api/fixtures/link', {json: {submission_id: l.dataset.link, player_id: +l.dataset.pid}}); }
+    catch { l.disabled = false; say('Not saved. Try again.', 'bad'); return; }
+    say(`Linked: report to ${pl ? pl.n : 'player'}`); await reload(); return;
+  }
   const rm = e.target.closest('[data-rm]');
-  if (rm) { try { await write(`/api/fixtures/games/${rm.dataset.rm}/remove`, {json: {}}); await load(); } catch { rm.textContent = 'Could not remove'; } return; }
+  if (rm) { rmAsk.add(rm.dataset.rm); draw(); return; }
+  const no = e.target.closest('[data-rmno]');
+  if (no) { rmAsk.delete(no.dataset.rmno); draw(); return; }
+  const yes = e.target.closest('[data-rmyes]');
+  if (yes) {
+    const id = yes.dataset.rmyes, g = D.games.find(x => x.key.slice(2) === id);
+    yes.disabled = true;
+    try { await write(`/api/fixtures/games/${id}/remove`, {json: {}}); }
+    catch { yes.disabled = false; say('Not saved. Try again.', 'bad'); return; }
+    rmAsk.delete(id); say(`Removed: ${g ? gameName(g) : 'the game'}`); await reload(); return;
+  }
+  const un = e.target.closest('[data-un]');
+  if (un) { await assign(un.dataset.un, ''); return; }
+  if (D.can_assign && e.target.closest('td.fx-wc[data-tip]')) { say(NEED_SCOUT, 'info'); return; }
   if (e.target.closest('select,a,button,input')) return;
   const tr = e.target.closest('tr.fx-row'); if (tr) toggle(tr.dataset.k);
 });
@@ -524,30 +573,46 @@ $('fx-list').addEventListener('change', async e => {
   const w = e.target.closest('[data-w]');
   if (w) {
     const [k, pid] = w.dataset.w.split('|'), g = D.games.find(x => x.key === k);
+    const p = gamePlayers(g).find(x => String(x.id) === pid), nm = p ? p.n : 'Player';
     try {
       await write('/api/fixtures/watch', {json: {key: k, player_id: +pid, on: w.checked}});
       g.watch = w.checked ? [...new Set([...(g.watch || []), pid])] : (g.watch || []).filter(x => x !== pid);
-    } catch { w.checked = !w.checked; return; }
-    draw(); return;
+    } catch { w.checked = !w.checked; say('Not saved. Try again.', 'bad'); return; }
+    draw();
+    say(w.checked ? `Saved: ${g.scout} to watch ${nm}` : `Saved: ${nm} removed from ${g.scout}'s list`);
+    return;
   }
   const s = e.target.closest('[data-as]'); if (!s) return;
-  const key = s.dataset.as, g = D.games.find(x => x.key === key), name = s.value.trim();
-  try {
-    await write('/api/fixtures/assign', {json: {key: s.dataset.as, name}});
-    g.scout = name || null;
-    g.assigned = (D.users.find(u => u.name.toLowerCase() === name.toLowerCase()) || {}).id ?? null;
-    if (name && !D.typed_scouts.includes(name) && !D.users.some(u => u.name === name)) { D.typed_scouts.push(name); scoutList(); }
-    if (!name) g.watch = [];                                        // unassigned: his list goes too
-    else if (!nWatch(g)) {                                          // D2: scout priorities pre-ticked
-      const pri = gamePlayers(g).filter(p => p.pri).map(p => String(p.id));
-      if (pri.length) { await write('/api/fixtures/watch/set', {json: {key, player_ids: pri.map(Number)}}); g.watch = pri; }
+  await assign(s.dataset.as, s.value.trim(), s);
+});
+// assign (or, with no name, unassign) a scout. Two saves: the name, then -- for a new scout -- the
+// game's Sign / Monitor Priority players ticked (D2). If only the second fails the scout is still
+// assigned, and the message says so (owner 2026-12-04, N42).
+async function assign(key, name, box = null) {
+  const g = D.games.find(x => x.key === key);
+  try { await write('/api/fixtures/assign', {json: {key, name}}); }
+  catch { if (box) box.value = g.scout || ''; say('Not saved. Try again.', 'bad'); return; }
+  g.scout = name || null;
+  g.assigned = (D.users.find(u => u.name.toLowerCase() === name.toLowerCase()) || {}).id ?? null;
+  if (name && !D.typed_scouts.includes(name) && !D.users.some(u => u.name === name)) { D.typed_scouts.push(name); scoutList(); }
+  let msg = name ? `Saved: ${name} assigned to ${gameName(g)}` : `Saved: ${gameName(g)} unassigned`, bad = false;
+  if (!name) g.watch = [];                                          // unassigned: his list goes too
+  else if (!nWatch(g)) {                                            // D2: scout priorities pre-ticked
+    const pri = gamePlayers(g).filter(p => p.pri).map(p => String(p.id));
+    if (pri.length) {
+      try {
+        await write('/api/fixtures/watch/set', {json: {key, player_ids: pri.map(Number)}});
+        g.watch = pri; msg += ` · ${pri.length} Sign / MP player${pri.length === 1 ? '' : 's'} ticked`;
+      } catch { msg += '. Players not ticked: tick them below.'; bad = true; }
     }
-  } catch { s.value = g.scout || ''; return; }
+  }
   scoutFilterList();
   draw();
+  say(msg, bad ? 'bad' : 'ok');
   const again = document.querySelector(`#fx-list [data-as="${CSS.escape(key)}"]`);
   if (again) { again.classList.add('saved'); setTimeout(() => again.classList.remove('saved'), 900); }
-});
+}
+$('fx-msg').addEventListener('click', e => { if (e.target.closest('.fx-msg-x')) $('fx-msg').hidden = true; });
 $('fx-tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; draw(); } });
 $('fx-ps').addEventListener('change', () => { planScout = $('fx-ps').value; draw(); });
 $('fx-views').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { view = b.dataset.v; draw(); } });
@@ -608,9 +673,13 @@ $('fx-add').addEventListener('submit', async e => {
   e.preventDefault();
   const home = $('fx-add-home').value.trim(), away = $('fx-add-away').value.trim();
   try {
-    await write('/api/fixtures/games', {json: {date: $('fx-add-date').value, time: $('fx-add-time').value, competition: $('fx-add-comp').value,
+    const r = await write('/api/fixtures/games', {json: {date: $('fx-add-date').value, time: $('fx-add-time').value, competition: $('fx-add-comp').value,
       home: {name: home, id: clubId(home)}, away: {name: away, id: clubId(away)}}});
-    $('fx-add').reset(); $('fx-add').hidden = true; await load();
+    $('fx-add').reset(); $('fx-add').hidden = true;
+    await reload();
+    const g = D.games.find(x => x.key === r.key), t = g ? when(g.at) : null;
+    const seen = g && gamesFor(filt()).some(x => x.g.key === g.key);
+    say(`Added: ${home} v ${away}${t ? `, ${dShort(t)} ${hhmm(t)}` : ''}` + (seen ? '' : ' · Not in this view: change the window or clear filters'));
   } catch (err) { $('fx-add-msg').textContent = (err.body && err.body.detail) || 'Could not add the game.'; }
 });
 // a bare /fixtures (the menu link) reopens the last settings; a full address wins

@@ -175,7 +175,7 @@ def test_the_scout_box_takes_any_typed_name():
     import lofc.web
     root = Path(lofc.web.__file__).parent
     js = (root / "static" / "js" / "fixtures.js").read_text()
-    assert 'list="fx-scouts"' in js and 'placeholder="Assign a scout"' in js and "json: {key: s.dataset.as, name}" in js
+    assert 'list="fx-scouts"' in js and 'placeholder="Assign a scout"' in js and "json: {key, name}" in js
     assert 'id="fx-scouts"' in (root / "templates" / "fixtures.html").read_text()
 
 
@@ -360,3 +360,55 @@ def test_by_scout_uses_the_by_game_rows_and_drop_downs():
     assert "fx-mg" not in css and "fx-splist" not in css
     api = (root / "api" / "fixtures.py").read_text()
     assert 'g["gp"]' in api and "fx.game_scores(" in api
+
+
+def test_every_save_says_so_and_a_greyed_tick_says_why():
+    """Owner 2026-12-04: a scout entered or a player ticked shows a short Saved message;
+    a failed save says so; a tick with no scout says Assign a scout first (hover and click)."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    js = (root / "static" / "js" / "fixtures.js").read_text()
+    html = (root / "templates" / "fixtures.html").read_text()
+    css = (root / "static" / "css" / "fixtures.css").read_text()
+    assert 'id="fx-msg"' in html and 'aria-live="polite"' in html
+    assert "function say(" in js
+    assert "assigned to ${" in js and "unassigned`" in js
+    assert "to watch ${" in js and "removed from ${" in js
+    assert "Not saved. Try again." in js
+    assert "NEED_SCOUT = 'Assign a scout first'" in js
+    assert 'data-tip="${NEED_SCOUT}"' in js and "say(NEED_SCOUT" in js
+    assert ".fx-msg" in css and ".fx-wc input:disabled{" in css and "pointer-events:none" in css
+
+
+def test_unassign_button_remove_asks_first_and_every_write_says_what_happened():
+    """Owner 2026-12-04 (N42, items 2-8): an Unassign button; Remove asks first; Added / Removed /
+    Linked messages; a save keeps open games open; the scout stays saved when only the
+    pre-ticks fail; the message says how many Sign / MP players were ticked."""
+    from pathlib import Path
+    import lofc.web
+    js = (Path(lofc.web.__file__).parent / "static" / "js" / "fixtures.js").read_text()
+    assert 'data-un="${' in js and ">Unassign</button>" in js and "closest('[data-un]')" in js
+    assert "data-rmyes=" in js and "data-rmno" in js and "`Remove ${" in js and "`Removed: ${" in js
+    assert "`Added: ${" in js and "Not in this view: change the window or clear filters" in js
+    assert "`Linked: report to ${" in js
+    assert "async function load(fresh = false, quiet = false)" in js and "const reload = () => load(true, true)" in js
+    assert "await load();" not in js
+    assert "Players not ticked: tick them below." in js
+    assert "Sign / MP player" in js
+
+
+def test_hand_added_games_carry_a_pill_and_one_leagues_option_lists_them_all():
+    """Owner 2026-12-04 (option A): an "Added by hand" pill on the row (no more "(added by hand)"
+    text); "Added by hand (n)" at the top of Leagues picks every hand-added game, whatever its
+    competition, and only appears when there is one."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    js = (root / "static" / "js" / "fixtures.js").read_text()
+    assert "(added by hand)" not in js
+    assert "const HAND = 'Added by hand'" in js
+    assert '<span class="fx-pill hand">${HAND}</span>' in js
+    assert "(sel.lg.has(HAND) && x.g.manual)" in js
+    assert "${HAND} <span class=\"note\">(${nHand})</span>" in js
+    assert ".fx-pill.hand" in (root / "static" / "css" / "fixtures.css").read_text()

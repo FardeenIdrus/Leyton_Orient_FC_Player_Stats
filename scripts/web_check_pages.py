@@ -4331,10 +4331,28 @@ def fixtures_scout_plan(s, w):
         return s.note("fixtures: scout plan", skipped="cannot assign here")
     key = box.get_attribute("data-as")
     prev = box.input_value()
+    msg = lambda: s.page.evaluate("() => { const m = document.querySelector('#fx-msg'); return m && !m.hidden ? m.textContent : ''; }")
+    # owner 2026-12-04: a greyed tick says why; every save says so
+    grey = s.page.locator("tr.fx-open td.fx-wc[data-tip]").first
+    if not prev and grey.count():
+        s.step("fixtures: click a greyed tick", lambda p: grey.click(timeout=3000))
+        s.note("fixtures: greyed tick says Assign a scout first", None if "Assign a scout first" in msg() else f"got {msg()!r}")
     s.step("fixtures: assign a test scout", lambda p: (box.fill("Harness Scout"), box.press("Enter"), box.blur()))
     s.page.wait_for_timeout(800)
+    s.note("fixtures: assigning says Saved", None if msg().startswith("Saved: Harness Scout assigned to") else f"got {msg()!r}")
+    s.shot("fixtures_saved_msg", w)
     on = s.page.locator("tr.fx-open .fx-wc input:not([disabled])").count()
     s.note("fixtures: Watch ticks open once a scout is assigned", None if on else "ticks still disabled")
+    if not prev and on:
+        t = s.page.locator("tr.fx-open .fx-wc input:not([disabled])").first
+        was, dw = t.is_checked(), t.get_attribute("data-w")
+        s.step("fixtures: tick a player", lambda p: t.click(timeout=3000))
+        s.page.wait_for_timeout(600)
+        want = "removed from Harness Scout's list" if was else "Saved: Harness Scout to watch"
+        s.note("fixtures: ticking says Saved", None if want in msg() else f"got {msg()!r}")
+        t2 = s.page.locator(f'tr.fx-open .fx-wc input[data-w="{dw}"]').first
+        s.step("fixtures: tick back", lambda p: t2.click(timeout=3000))
+        s.page.wait_for_timeout(600)
     s.step("fixtures: Scout plan tab", lambda p: p.locator('#fx-tabs [data-t="plan"]').click(timeout=3000))
     s.note("fixtures: Scout plan lists the game", None if s.page.locator(f'.fx-plan-g [data-as="{key}"]').count() else "game not in plan")
     s.page.select_option("#fx-ps", "Harness Scout")
@@ -4347,11 +4365,87 @@ def fixtures_scout_plan(s, w):
     s.step("fixtures: Edit players", lambda p: p.locator(f'.fx-plan-g [data-pe="{key}"]').click(timeout=3000))
     s.note("fixtures: Edit players shows Watch ticks", None if s.page.locator(".fx-plan-g .fx-wc input").count() else "no ticks")
     s.shot("fixtures_scout_plan", w, full=True)
-    # put it back as it was
+    # owner 2026-12-04 (N42): changing the scout in Scout plan says so; Unassign is one click
     pb = s.page.locator(f'.fx-plan-g [data-as="{key}"]')
-    s.step("fixtures: remove the test scout", lambda p: (pb.fill(prev), pb.press("Enter"), pb.blur()))
+    s.step("fixtures: change the scout in Scout plan", lambda p: (pb.fill("Harness Scout 2"), pb.press("Enter"), pb.blur()))
     s.page.wait_for_timeout(800)
+    s.note("fixtures: Scout plan change says Saved", None if msg().startswith("Saved: Harness Scout 2 assigned to") else f"got {msg()!r}")
+    if not prev:
+        s.step("fixtures: Unassign in Scout plan", lambda p: p.locator(f'.fx-plan-g [data-un="{key}"]').click(timeout=3000))
+        s.page.wait_for_timeout(800)
+        s.note("fixtures: Unassign says unassigned", None if msg().endswith("unassigned") else f"got {msg()!r}")
+        s.note("fixtures: unassigned game leaves Scout plan", None if not s.page.locator(f'.fx-plan-g [data-as="{key}"]').count() else "still listed")
+    else:   # put it back as it was
+        pb = s.page.locator(f'.fx-plan-g [data-as="{key}"]')
+        s.step("fixtures: put the scout back", lambda p: (pb.fill(prev), pb.press("Enter"), pb.blur()))
+        s.page.wait_for_timeout(800)
     s.step("fixtures: back to All games", lambda p: p.locator('#fx-tabs [data-t="all"]').click(timeout=3000))
+
+def fixtures_add_remove(s, w):
+    """Owner 2026-12-04 (N42): adding a game says Added; Remove asks first (Cancel keeps it);
+    Remove says Removed; the open game stays open after a save. The test game is removed."""
+    import datetime as _dt
+    s.goto("/fixtures", check=False)
+    if not _fx_ready(s):
+        return s.note("fixtures: add and remove", skipped="no fixtures here")
+    msg = lambda: s.page.evaluate("() => { const m = document.querySelector('#fx-msg'); return m && !m.hidden ? m.textContent : ''; }")
+    day = (_dt.date.today() + _dt.timedelta(days=2)).isoformat()
+    s.step("fixtures: open Add a game", lambda p: p.locator("#fx-add-open").click(timeout=3000))
+    def fill(p):
+        p.fill("#fx-add-date", day); p.fill("#fx-add-time", "15:00")
+        p.fill("#fx-add-home", "Harness Home"); p.fill("#fx-add-away", "Harness Away")
+        p.locator('#fx-add button[type="submit"]').click(timeout=3000)
+    s.step("fixtures: add a test game", fill)
+    s.page.wait_for_timeout(1500)
+    s.note("fixtures: adding says Added", None if msg().startswith("Added: Harness Home v Harness Away") else f"got {msg()!r}")
+    if s.page.locator("#fx-clear").count():    # earlier scenarios may leave filters on
+        s.step("fixtures: clear filters", lambda p: p.locator("#fx-clear").click(timeout=3000))
+    row = s.page.locator('tr.fx-row:has-text("Harness Home")').first
+    if not row.count():
+        return s.note("fixtures: added game listed", "not listed; remove it by hand")
+    if "open" not in (row.get_attribute("class") or ""):
+        s.step("fixtures: open the test game", lambda p: row.click(timeout=3000))
+    # owner 2026-12-04 (option A): a pill on the row; one Leagues option lists every hand-added game
+    wh = row.locator(".fx-where").inner_text()
+    s.note("fixtures: grey line has no added-by-hand text", None if "added by hand" not in wh.lower() else f"got {wh!r}")
+    s.note("fixtures: Added by hand pill on the row", None if row.locator(".fx-pill.hand").count() else "no pill")
+    s.step("fixtures: open Leagues", lambda p: p.locator("#fx-lg-btn").click(timeout=3000))
+    opt = s.page.locator('#fx-lg-list label:has(input[value="Added by hand"])')
+    s.note("fixtures: Leagues lists Added by hand first", None if opt.count() and s.page.locator("#fx-lg-list label").first.inner_text().startswith("Added by hand") else "not first")
+    if opt.count():
+        s.step("fixtures: pick Added by hand", lambda p: opt.click(timeout=3000))
+        n = s.page.locator("#fx-list tr.fx-row").count()
+        s.note("fixtures: Added by hand shows only hand-added games", None if n and n == s.page.locator("#fx-list tr.fx-row .fx-pill.hand").count() else f"{n} rows")
+        s.shot("fixtures_added_by_hand", w)
+        s.step("fixtures: all leagues again", lambda p: p.locator('#fx-lg-pop [data-all="fx-lg"]').click(timeout=3000))
+    s.page.keyboard.press("Escape"); s.page.mouse.click(5, 5)
+    row = s.page.locator('tr.fx-row:has-text("Harness Home")').first
+    if "open" not in (row.get_attribute("class") or ""):
+        s.step("fixtures: open the test game again", lambda p: row.click(timeout=3000))
+    s.step("fixtures: Remove this game", lambda p: p.locator("tr.fx-open [data-rm]").first.click(timeout=3000))
+    ask = s.page.locator("tr.fx-open .fx-rmask").first
+    s.note("fixtures: Remove asks first", None if ask.count() and "Remove Harness Home v Harness Away?" in ask.inner_text() else "no question")
+    s.shot("fixtures_remove_ask", w)
+    s.step("fixtures: Cancel", lambda p: p.locator("tr.fx-open [data-rmno]").first.click(timeout=3000))
+    s.note("fixtures: Cancel keeps the game", None if s.page.locator('tr.fx-row:has-text("Harness Home")').count() else "game gone")
+    hand = lambda: s.page.evaluate("() => [...document.querySelectorAll('#fx-list tr.fx-row')].filter(r => r.textContent.includes('Harness Home')).length")
+    n0 = hand()
+    s.step("fixtures: Remove this game again", lambda p: p.locator("tr.fx-open [data-rm]").first.click(timeout=3000))
+    s.step("fixtures: confirm Remove", lambda p: p.locator("tr.fx-open [data-rmyes]").first.click(timeout=3000))
+    s.page.wait_for_timeout(1500)
+    s.note("fixtures: removing says Removed", None if msg().startswith("Removed: Harness Home v Harness Away") else f"got {msg()!r}")
+    n1 = hand()
+    s.note("fixtures: removed game gone", None if n1 == n0 - 1 else f"{n0} test games before, {n1} after")
+    for _ in range(5):    # any test game an interrupted earlier run left behind
+        left = s.page.locator('tr.fx-row:has-text("Harness Home")').first
+        if not left.count():
+            break
+        if "open" not in (left.get_attribute("class") or ""):
+            left.click(timeout=3000)
+        s.page.locator("tr.fx-open [data-rm]").first.click(timeout=3000)
+        s.page.locator("tr.fx-open [data-rmyes]").first.click(timeout=3000)
+        s.page.wait_for_timeout(1500)
+    s.note("fixtures: no Loading after a save", None if not s.page.locator('#fx-list:has-text("Loading…")').count() else "Loading shown")
 
 PAGES = {
     "home": {"path": "/", "exercise": False, "scenarios": [home_first_view, nav_no_assess]},
@@ -4386,7 +4480,7 @@ PAGES = {
         scout_first_view, scout_filters_url, scout_squad_role, scout_search_and_age, scout_by_club, scout_tabs, scout_list_height, scout_open_report,
         scout_name_opens_card, scout_sort, scout_remembers]},
     "fixtures": {"path": "/fixtures", "exercise": False, "scenarios": [
-        fixtures_first_view, fixtures_views_and_filters, fixtures_player_link_and_past, fixtures_remembers, fixtures_scout_plan]},
+        fixtures_first_view, fixtures_views_and_filters, fixtures_player_link_and_past, fixtures_remembers, fixtures_scout_plan, fixtures_add_remove]},
     "watchlist": {"path": "/watchlist", "exercise": True, "scenarios": [
         watchlist_first_view, watchlist_filters, watchlist_editor, watchlist_suggestions,
         watchlist_name_opens_card, watchlist_download, watchlist_remembers]},

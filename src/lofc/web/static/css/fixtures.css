@@ -163,7 +163,15 @@ table.fx-ps tr.out td{opacity:.7}
 table.fx-ps tr.on td{background:#F5FAF7}
 .fx-wc{text-align:center}
 .fx-wc input{width:19px;height:19px;accent-color:var(--fx-views);cursor:pointer;margin:2px 0 0}
-.fx-wc input:disabled{cursor:not-allowed}
+.fx-wc input:disabled{pointer-events:none}
+.fx-wc[data-tip]{cursor:not-allowed}
+/* owner 2026-12-04: one message for every save, bottom-right */
+.fx-msg{position:fixed;right:24px;bottom:24px;z-index:60;display:flex;align-items:center;gap:12px;max-width:440px;padding:11px 16px;border-radius:8px;color:#fff;font-size:15px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.fx-msg[hidden]{display:none}
+.fx-msg.ok{background:#1F6B45}
+.fx-msg.info{background:#33404D}
+.fx-msg.bad{background:#A3262A}
+.fx-msg-x{background:none;border:0;color:#fff;font-size:20px;line-height:1;cursor:pointer;padding:0 2px}
 .fx-tick{color:var(--fx-views);font-weight:700;font-size:18px}
 .fx-nm div{font-size:14px;color:var(--muted)}
 .fx-pl{text-decoration:none}.fx-pl:hover{text-decoration:underline}
@@ -217,3 +225,12 @@ table.fx-ps tr.on td{background:#F5FAF7}
   col.c-sig{width:0}td.fx-counts{display:none}col.c-as{width:150px}tr.fx-open>td{padding:0 0 12px}.fx-panel{padding:4px 12px 12px}
   table.fx-ps{table-layout:auto}.fx-plan-h{grid-template-columns:56px minmax(0,1fr)}.fx-plan-r{grid-column:1/-1;justify-content:flex-start}.fx-plan-b{margin-left:0}}
 @media (prefers-reduced-motion:reduce){.fx-chev,.fx-more>summary::after{transition:none}}
+/* owner 2026-12-04 (N42): Unassign button; Remove asks first */
+td.fx-assign-c .fx-un{margin:6px 0 0 6px}
+.fx-plan-r .fx-un{margin:0}
+.btn.danger{background:#A3262A;border-color:#A3262A;color:#fff}
+.fx-rmask{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fx-pill.hand{background:#EEF0F2;color:#4A5561;font-weight:600}
+.fx-counts .fx-pill.hand{margin-left:0}
+.fx-match .fx-pill.hand{margin:0 0 0 8px;font-size:13px;vertical-align:middle}
+.fx-pop-list label .note{white-space:nowrap;flex:none}
