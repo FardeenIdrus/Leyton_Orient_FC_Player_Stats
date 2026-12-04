@@ -242,12 +242,13 @@ function where(g) {
   const reg = [...new Set(g.region.map(r => r || 'Region unknown'))].join(' / ');
   return `${esc(g.lg)}${g.manual ? ' (added by hand)' : ''} · ${esc(reg)}`;
 }
-function gameRow(r) {
+const timeCell = (t, withDay) => `<td class="fx-time">${withDay ? `${esc(dShort(t))}<div class="note">${hhmm(t)}</div>` : hhmm(t)}</td>`;
+function gameRow(r, withDay = false) {
   const g = r.g, o = open.has(g.key), t = when(g.at);
   const top = r.match.slice(0, 3).map(p => `<a class="fx-pl" href="${href(p)}"><b>${esc(p.n)}</b></a> ${esc((why(p)[0] || ['', p.pos])[1])}`).join(' · ');
   const more = r.match.length > 3 ? ` · +${r.match.length - 3} more` : '';
   let h = `<tr class="fx-row${o ? ' open' : ''}" data-k="${esc(g.key)}" tabindex="0" aria-expanded="${o}">`
-    + `<td class="fx-time">${hhmm(t)}</td>`
+    + timeCell(t, withDay)
     + `<td class="fx-game"><div><span class="fx-chev" aria-hidden="true">›</span><b>${esc(club(g.home))}</b> v <b>${esc(club(g.away))}</b></div>`
     + `<div class="fx-where">${where(g)}</div>`
     + `<div class="fx-who">${top ? (r.on ? 'Matching: ' : 'Watch: ') + top + more : 'No one flagged'}</div></td>`
@@ -302,29 +303,33 @@ function coveredText(g) {
   if (g.scout) return `Assigned: ${esc(g.scout)}, no report yet`;
   return '<span class="note">Not covered</span>';
 }
-function pastRow(r) {
+function pastRow(r, withDay = false, scout = null) {
   const g = r.g, o = open.has(g.key), n = (g.reports || []).length, nev = r.match.filter(p => !p.seen).length;
   const chips = (n ? `<span class="fx-cnt pri"><b>${n}</b> scout report${n > 1 ? 's' : ''}</span>` : '')
     + (r.match.length ? `<span class="fx-cnt form" data-tip="Standout = a Top game here (better than 80% of games at his position)."><b>${r.match.length}</b> ${r.on ? 'matching ' : ''}standout${r.match.length > 1 ? 's' : ''}</span>` : '')
     + (nev ? `<span class="fx-cnt new" data-tip="Standouts with no scout report on them yet (any game)"><b>${nev}</b> never scouted</span>` : '');
-  let h = `<tr class="fx-row${o ? ' open' : ''}" data-k="${esc(g.key)}" tabindex="0" aria-expanded="${o}"><td class="fx-time">${hhmm(when(g.at))}</td>`
+  let h = `<tr class="fx-row${o ? ' open' : ''}" data-k="${esc(g.key)}" tabindex="0" aria-expanded="${o}">${timeCell(when(g.at), withDay)}`
     + `<td class="fx-game"><div><span class="fx-chev" aria-hidden="true">›</span><b>${esc(club(g.home))}</b> v <b>${esc(club(g.away))}</b></div><div class="fx-where">${where(g)}</div>`
     + `<div class="fx-who">${coveredText(g)}</div></td>`
     + `<td class="fx-counts"><div class="fx-chiprow">${chips || '<span class="note">No report, no standout</span>'}</div></td>`
     + `<td class="fx-assign-c">${n ? '<a href="/scout-reports" class="fx-link">Open Scout reports</a>' : ''}</td></tr>`;
-  if (o) h += `<tr class="fx-open"><td colspan="4"><div class="fx-panel">${pastBody(r)}</div></td></tr>`;
+  if (o) h += `<tr class="fx-open"><td colspan="4"><div class="fx-panel">${pastBody(r, scout)}</div></td></tr>`;
   return h;
 }
-function pastBody(r) {
+function pastBody(r, scout = null) {
   const g = r.g;
+  if (scout && scout !== NOT_ASSIGNED) return scoutPastBody(r, scout);
   let h = `<div class="fx-sub">Scout reports from this game (${(g.reports || []).length})</div>`;
   h += (g.reports || []).length ? '<table class="fx-ps"><colgroup><col class="c-p"><col class="c-ov"><col></colgroup><thead><tr><th>Player reported</th><th>Verdict</th><th>Scout</th></tr></thead><tbody>'
     + g.reports.map(x => `<tr><td class="fx-nm"><b>${esc(x.p)}</b></td><td>${esc(x.v || '—')}</td><td>${esc(x.s || '')}</td></tr>`).join('') + '</tbody></table>'
     : '<p class="note">No scout report for this game.</p>';
   h += `<div class="fx-sub">${r.on ? 'Standouts matching your filters' : 'Standouts: a Top game (better than 80% of games at his position)'} (${r.match.length})<span class="fx-ord">${ORDER_LINE}</span></div>`;
   if (!r.match.length) return h + '<p class="note">No one had a Top game here' + (r.on ? ' who matches your filters' : '') + '.</p>';
-  return h + '<table class="fx-ps"><colgroup><col class="c-p"><col class="c-in"><col class="c-why"><col class="c-ov"><col class="c-rep"></colgroup><thead><tr><th>Player</th><th>In this game</th><th>Why watch</th><th>Season Overall</th><th>Scout reports</th></tr></thead><tbody>'
-    + r.match.map(p => {
+  return h + standoutTable(r.match);
+}
+function standoutTable(list) {
+  return '<table class="fx-ps"><colgroup><col class="c-p"><col class="c-in"><col class="c-why"><col class="c-ov"><col class="c-rep"></colgroup><thead><tr><th>Player</th><th>In this game</th><th>Why watch</th><th>Season Overall</th><th>Scout reports</th></tr></thead><tbody>'
+    + list.map(p => {
       const w = why(p).filter(x => x[0] !== 'new');     // "Never scouted" is shown once, beside the Top game
       return `<tr><td class="fx-nm"><a href="${href(p)}" class="fx-pl"><b>${esc(p.n)}</b></a><div>${esc(club(p.side))} · ${esc(p.pos || '—')}${p.age != null ? ' · ' + p.age : ''}</div></td>`
         + `<td><span class="fx-why form">Top game: ${p.gamePct}%</span>${!p.seen ? `<span class="fx-why new" data-tip="${NEVER_TIP}">Never scouted</span>` : ''}</td>`
@@ -358,46 +363,30 @@ function scoutFilterList() {
     `<label${v === ANY ? ' class="fx-any"' : ''}><input type="checkbox" value="${esc(v)}"${sel.scout.has(v) ? ' checked' : ''}>${esc(scoutLabel(v))} <span class="note">(${n(v)})</span></label>`).join('');
   if (typeof msLabels === 'function' && $('fx-scout-btn')) msLabels();
 }
-// By scout: each scout and their games in date order (who is watching what, and when).
-// Owner 2026-12-04: every player is listed with his reason (no "…"); played games show what
-// that scout reported (verdicts) and the standouts nobody reported; "Not covered" shows standouts.
-const pLink = p => `<a class="fx-pl" href="${href(p)}"><b>${esc(p.n)}</b></a>`;
-const spItem = (body, cls = '') => `<li class="${cls}">${body}</li>`;
-function toWatchCell(r) {
-  if (!r.match.length) return '<span class="note">—</span>';
-  return `<ul class="fx-splist">${r.match.map(p => spItem(`${pLink(p)}${ticked(r.g, p) ? ' <span class="fx-tick" data-tip="Ticked for his scout to watch">✓</span>' : ''}`
-    + ` <span class="note">${esc((why(p)[0] || ['', p.pos || ''])[1])}</span>`)).join('')}</ul>`;
-}
-// Past By scout (owner 2026-12-04): one player per line, in fixed columns that line up down the
-// page -- Verdict, season Overall, and how he did in this game ("better than %", 45+ min).
+// By scout (owner 2026-12-04): each scout's games as the By game rows, opened the same way; the
+// day is shown on each row. A past game opened under a scout shows his reports (verdict, season
+// Overall, his "better than %" in that game) and the standouts nobody reported.
 const OV_TIP = 'Season Overall in his own league';
-const GAME_TIP = 'This game: better than this % of games at his position (45+ min)';
-const ovCell = p => !p ? '<span class="note">—</span>'
-  : p.ov != null ? `<span data-tip="${OV_TIP}: ${ord(p.rk)} of ${p.of} at position">${p.ov.toFixed(2)}</span>`
+const NOT_LINKED = '<span class="note" data-tip="Report not linked to a player yet">—</span>';
+const ovCell = p => p.ov != null ? `<span data-tip="${OV_TIP}: ${ord(p.rk)} of ${p.of} at position">${p.ov.toFixed(2)}</span>`
   : p.ovu != null ? `<span class="note" data-tip="${p.ovu_min} min, not ranked">${p.ovu.toFixed(2)}*</span>`
   : '<span class="note" data-tip="Not rated">—</span>';
 const pctCell = v => v == null ? '<span class="note" data-tip="No score: under 45 min or no game data">—</span>' : `${v}%`;
-const mgHead = (first, cols) => `<div class="fx-mg ${cols.length === 3 ? 'v' : 's'} fx-mg-h"><span>${first}</span>`
-  + cols.map(([t, tip]) => `<span data-tip="${tip}">${t}</span>`).join('') + '</div>';
-const H_REP = () => mgHead('Players he reported', [['Verdict', 'His verdict in the report from this game'], ['Overall', OV_TIP], ['Game', GAME_TIP]]);
-const H_STAND = t => mgHead(t, [['Overall', OV_TIP], ['Game', GAME_TIP]]);
 const playerOf = pid => pid != null && D.players[String(pid)] ? {...D.players[String(pid)], id: pid} : null;
-function reportedCell(g, scout) {
-  const mine = (g.reports || []).filter(x => x.s === scout);
-  if (!mine.length) return `<span class="note">${(g.reports || []).length ? 'No report from him' : 'No report yet'}</span>`;
-  return mine.map(x => {
-    const p = playerOf(x.pid), nl = '<span class="note" data-tip="Report not linked to a player yet">—</span>';
-    return `<div class="fx-mg v"><span class="fx-mg-n">${p ? pLink(p) : `<b>${esc(x.p || '—')}</b>`}</span>`
-      + `<span class="fx-verdict">${esc(x.v || '—')}</span><span class="num">${p ? ovCell(p) : nl}</span>`
-      + `<span class="num">${p ? pctCell((g.gp || {})[String(x.pid)]) : nl}</span></div>`;
-  }).join('');
-}
-function standoutCell(r, onlyUnreported) {
-  const list = onlyUnreported ? r.match.filter(p => !reportedAt(p, r.g)) : r.match;
-  if (!list.length) return `<span class="note">${r.match.length ? 'All reported' : 'No standout'}</span>`;
-  return list.map(p => `<div class="fx-mg s"><span class="fx-mg-n">${pLink(p)}<span class="note"> ${esc(p.pos || '')}</span>`
-    + (!p.seen ? ` <span class="fx-why new" data-tip="${NEVER_TIP}">Never scouted</span>` : '') + '</span>'
-    + `<span class="num">${ovCell(p)}</span><span class="num">${pctCell(p.gamePct)}</span></div>`).join('');
+function scoutPastBody(r, scout) {
+  const g = r.g, mine = (g.reports || []).filter(x => x.s === scout);
+  let h = `<div class="fx-sub">His reports from this game (${mine.length})</div>`;
+  h += mine.length ? '<table class="fx-ps"><colgroup><col class="c-p"><col class="c-ov"><col class="c-num"><col class="c-in"><col></colgroup>'
+    + '<thead><tr><th>Player</th><th>Verdict</th><th>Overall</th><th>In this game</th><th></th></tr></thead><tbody>'
+    + mine.map(x => { const p = playerOf(x.pid);
+        return `<tr><td class="fx-nm">${p ? `<a href="${href(p)}" class="fx-pl"><b>${esc(p.n)}</b></a><div>${esc(club(sqName(p.sq)))} · ${esc(p.pos || '—')}</div>` : `<b>${esc(x.p || '—')}</b>`}</td>`
+          + `<td><b>${esc(x.v || '—')}</b></td><td class="num">${p ? ovCell(p) : NOT_LINKED}</td>`
+          + `<td class="num" data-tip="This game: better than this % of games at his position (45+ min)">${p ? pctCell((g.gp || {})[String(x.pid)]) : NOT_LINKED}</td><td></td></tr>`; }).join('')
+    + '</tbody></table>'
+    : `<p class="note">${(g.reports || []).length ? 'No report from him at this game.' : 'No report from this game yet.'}</p>`;
+  const rest = r.match.filter(p => !reportedAt(p, g));
+  h += `<div class="fx-sub">Standouts not reported (${rest.length})<span class="fx-ord">${ORDER_LINE}</span></div>`;
+  return h + (rest.length ? standoutTable(rest) : `<p class="note">${r.match.length ? 'Every standout was reported.' : 'No one had a Top game here.'}</p>`);
 }
 function drawScouts(rows) {
   if (!rows.length) { $('fx-list').innerHTML = '<p class="note">No games match. Clear a filter to see more.</p>'; return; }
@@ -406,17 +395,9 @@ function drawScouts(rows) {
   const past = win === 'past';
   const keys = Object.keys(groups).filter(k => k !== NOT_ASSIGNED).sort().concat(groups[NOT_ASSIGNED] ? [NOT_ASSIGNED] : []);
   $('fx-list').innerHTML = keys.map(k => {
-    const rs = groups[k].sort((a, b) => when(a.g.at) - when(b.g.at)), none = k === NOT_ASSIGNED;
-    const cols = past && !none ? '<col class="c-sg"><col class="c-rep2"><col>' : '<col class="c-sg"><col>';
-    const heads = past ? (none ? `<th>${H_STAND('Standouts (Top games)')}</th>` : `<th>${H_REP()}</th><th>${H_STAND('Standouts not reported')}</th>`) : '<th>Players to watch</th>';
-    return `<div class="fx-scout-h"><b>${esc(none ? (past ? 'Not covered' : 'Not assigned') : k)}</b><span>${rs.length} game${rs.length > 1 ? 's' : ''}</span></div>`
-      + `<div class="tw"><table class="fx-ps fx-bys"><colgroup>${cols}</colgroup><thead><tr><th>Game</th>${heads}</tr></thead><tbody>`
-      + rs.map(r => { const t = when(r.g.at);
-          return `<tr>`
-            + `<td class="fx-sg" data-tip="${esc(club(r.g.home))} v ${esc(club(r.g.away))}, ${esc(r.g.lg)}"><b>${esc(club(r.g.home))}</b> v <b>${esc(club(r.g.away))}</b><div class="fx-sg-when">${esc(dShort(t))} · ${hhmm(t)}</div><div class="note">${esc(r.g.lg)} · ${esc(r.g.region[0] || r.g.region[1] || 'Region unknown')}</div></td>`
-            + (past ? (none ? `<td>${standoutCell(r, false)}</td>` : `<td>${reportedCell(r.g, k)}</td><td>${standoutCell(r, true)}</td>`) : `<td>${toWatchCell(r)}</td>`)
-            + '</tr>'; }).join('')
-      + '</tbody></table></div>';
+    const rs = groups[k].sort((a, b) => past ? when(b.g.at) - when(a.g.at) : when(a.g.at) - when(b.g.at));
+    return `<div class="fx-scout-h"><b>${esc(k === NOT_ASSIGNED ? (past ? 'Not covered' : 'Not assigned') : k)}</b><span>${rs.length} game${rs.length > 1 ? 's' : ''}</span></div>`
+      + `<table class="fx-t fx-bys">${GAME_COLS}<tbody>${rs.map(r => past ? pastRow(r, true, k) : gameRow(r, true)).join('')}</tbody></table>`;
   }).join('');
 }
 function scoutList() {

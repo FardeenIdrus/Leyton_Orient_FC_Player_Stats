@@ -325,7 +325,7 @@ def test_no_missed_term_never_scouted_instead_and_by_scout_shows_who_each_scout_
     for t in ("Missed", "isMissed", "on our radar"):
         assert t not in js and t not in html, t
     assert 'data-g="past"' not in html                                    # no extra filter
-    assert "Players he reported" in js and "Standouts not reported" in js
+    assert "Standouts not reported" in js
     assert "' …'" not in js and "slice(0, 2)" not in js                    # no names cut off
     css = (root / "static" / "css" / "fixtures.css").read_text()
     assert ".fx-frow" in css and ".fx-grid" not in css                     # one aligned row per filter group
@@ -340,17 +340,23 @@ def test_each_window_is_kept_and_any_change_clears_them():
     assert "await api('/api/fixtures/" not in js and "await api(`/api/fixtures/" not in js   # every write clears
 
 
-def test_by_scout_past_shows_overall_and_this_game_in_aligned_columns():
-    """Owner 2026-12-04: Players he reported and Standouts not reported show the season Overall
-    and this game's score, one player per line, in fixed columns that line up down the page."""
+def test_by_scout_uses_the_by_game_rows_and_drop_downs():
+    """Owner 2026-12-04: By scout listed every player in one cell (a wall of names). It now uses
+    the By game rows -- one collapsed row per game under each scout, opened like By game. A past
+    game opened under a scout shows his reports (Verdict, Overall, Game) and the standouts not
+    reported; nothing is hidden."""
     from pathlib import Path
     import lofc.web
     root = Path(lofc.web.__file__).parent
     js = (root / "static" / "js" / "fixtures.js").read_text()
-    assert "fx-mg" in js and "'Game', GAME_TIP" in js and "'Overall'" in js and "'Verdict'" in js
+    body = js.split("function drawScouts(rows) {")[1].split("\n}\n")[0]
+    assert "gameRow(r, true)" in body and "pastRow(r, true, " in body           # same rows, with the day
+    assert "His reports from this game" in js and "Standouts not reported" in js
+    assert "<th>Overall</th><th>In this game</th>" in js                                 # real table columns
+    assert "Report not linked to a player yet" in js                            # a dash always says why
+    for gone in ("fx-splist", "fx-mg", "toWatchCell"):
+        assert gone not in js, gone
     css = (root / "static" / "css" / "fixtures.css").read_text()
-    for row in (".fx-mg.v{", ".fx-mg.s{"):                                 # fixed number columns
-        assert row in css and "px" in css.split(row)[1].split("}")[0].split("grid-template-columns")[1]
-    assert "Report not linked to a player yet" in js                     # a dash always says why
+    assert "fx-mg" not in css and "fx-splist" not in css
     api = (root / "api" / "fixtures.py").read_text()
     assert 'g["gp"]' in api and "fx.game_scores(" in api

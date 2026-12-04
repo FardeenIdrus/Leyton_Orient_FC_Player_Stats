@@ -4206,10 +4206,12 @@ def fixtures_views_and_filters(s, w):
     s.note("fixtures: 'at least' can be cleared", None if not s.page.locator('[data-g="least"] input:checked').count() else "still ticked")
     s.step("fixtures: By scout", lambda p: p.locator('#fx-by [data-b="scout"]').click(timeout=3000))
     s.note("fixtures: By scout groups games by scout", None if s.page.locator("#fx-list .fx-scout-h").count() else "no scout groups")
-    one = s.page.evaluate("""() => [...document.querySelectorAll('#fx-list td.fx-sg')].filter(t => { const b = t.querySelector('b');
-        return b && t.scrollWidth > t.clientWidth + 1; }).map(t => t.textContent).slice(0, 3)""")
-    s.note("fixtures: By scout game names fit on one line", None if not one else str(one))
-    s.note("fixtures: By scout lists every player (no …)", None if "…" not in s.page.inner_text("#fx-list") else "an ellipsis in the list")
+    s.note("fixtures: By scout uses game rows", None if s.page.locator("#fx-list table.fx-bys tr.fx-row").count() else "no game rows")
+    days = s.page.locator("#fx-list table.fx-bys tr.fx-row td.fx-time").first.inner_text() if s.page.locator("#fx-list table.fx-bys tr.fx-row").count() else ""
+    s.note("fixtures: By scout rows show the day", None if "\n" in days else repr(days))
+    if s.page.locator("#fx-list table.fx-bys tr.fx-row").count():
+        s.step("fixtures: open a By scout game", lambda p: p.locator("#fx-list table.fx-bys tr.fx-row").first.click(timeout=3000))
+        s.note("fixtures: a By scout game opens like By game", None if s.page.locator("#fx-list table.fx-bys tr.fx-open table.fx-ps").count() else "no player table")
     s.shot("fixtures_by_scout", w, full=True)
     s.step("fixtures: By player", lambda p: p.locator('#fx-by [data-b="player"]').click(timeout=3000))
     heads = s.page.locator("#fx-list table.fx-ps th").all_inner_texts()
@@ -4292,19 +4294,18 @@ def fixtures_player_link_and_past(s, w):
         subs = s.page.locator("tr.fx-open .fx-sub").all_inner_texts()
         s.note("fixtures: a past game shows reports and standouts", None if len(subs) == 2 and subs[1].startswith("Standouts") else str(subs))
     s.shot("fixtures_past", w, full=True)
-    # owner 2026-12-04: By scout (past) -- each scout's reports and the standouts not reported
+    # owner 2026-12-04: By scout = the By game rows under each scout, opened the same way; a past
+    # game under a scout shows his reports and the standouts not reported
     s.step("fixtures: past By scout", lambda p: p.locator('#fx-by [data-b="scout"]').click(timeout=3000))
-    heads = [t.split("\n")[0].strip() for t in s.page.locator("#fx-list table.fx-bys").first.locator("thead > tr > th").all_inner_texts()] if s.page.locator("#fx-list table.fx-bys").count() else []
-    s.note("fixtures: past By scout columns", None if heads in (["Game", "Players he reported", "Standouts not reported"],
-                                                              ["Game", "Standouts (Top games)"]) else str(heads))
-    nc = s.page.evaluate("""() => { const h = [...document.querySelectorAll('#fx-list .fx-scout-h')].find(x => x.textContent.startsWith('Not covered'));
-        return h ? [...h.nextElementSibling.querySelectorAll('thead > tr > th')].map(t => (t.querySelector('span') || t).textContent) : null; }""")
-    # owner 2026-12-04: Overall and This game line up down the page (fixed columns)
-    xs = s.page.evaluate("""() => { const t = document.querySelector('#fx-list table.fx-bys'); if (!t) return [];
-        return [...new Set([...t.querySelectorAll('td .fx-mg.s .num:last-child')].map(e => Math.round(e.getBoundingClientRect().right)))]; }""")
-    s.note("fixtures: By scout numbers line up", None if len(xs) <= 1 else str(xs))
-    s.note("fixtures: Not covered shows standouts only", None if nc in (None, ["Game", "Standouts (Top games)"]) else str(nc))
-    s.note("fixtures: By scout names never cut", None if "…" not in s.page.inner_text("#fx-list") else "an ellipsis in the list")
+    s.note("fixtures: past By scout uses game rows", None if s.page.locator("#fx-list table.fx-bys tr.fx-row").count() else "no game rows")
+    first_scout = s.page.evaluate("() => { const h = document.querySelector('#fx-list .fx-scout-h b'); return h ? h.textContent : ''; }")
+    if first_scout and first_scout != "Not covered":
+        s.step("fixtures: open a scout's past game", lambda p: p.locator("#fx-list table.fx-bys").first.locator("tr.fx-row").first.click(timeout=3000))
+        subs = [t.split(" (")[0] for t in s.page.locator("#fx-list table.fx-bys").first.locator("tr.fx-open .fx-sub").all_inner_texts()]
+        s.note("fixtures: a scout's past game shows his reports and standouts not reported",
+               None if subs == ["His reports from this game", "Standouts not reported"] else str(subs))
+        heads = s.page.locator("#fx-list table.fx-bys").first.locator("tr.fx-open table.fx-ps").first.locator("th").all_inner_texts()
+        s.note("fixtures: his reports show Verdict, Overall, In this game", None if heads[:4] == ["Player", "Verdict", "Overall", "In this game"] else str(heads))
     s.shot("fixtures_past_by_scout", w, full=True)
     s.step("fixtures: back to By game", lambda p: p.locator('#fx-by [data-b="game"]').click(timeout=3000))
     # owner 2026-12-04 (speed B): going back to a window already opened makes no new request

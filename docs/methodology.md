@@ -511,7 +511,9 @@ disagree, most reasons to watch, season Overall (no hidden weights). **Past 3 we
 standout with no scout report at all is marked **Never scouted** (the same rule as the Never
 scouted filter; owner 2026-12-04 removed the earlier "missed" label). By scout lists, per game,
 the players each scout reported (verdict, season Overall, and his "better than %" in that game,
-45+ min) and the standouts nobody reported. The same signals filter the Players page (this season, UK & Irish
+45+ min) and the standouts nobody reported. Form, Rising, Minutes up and season Overall are always
+**current** (his latest games), also in Past 3 weeks -- not as they stood before that game
+(owner 2026-12-04). The same signals filter the Players page (this season, UK & Irish
 leagues; ranked players keep their season rank).
 
 **Scout plans (owner 2026-11-30, N33).** The head of recruitment assigns a scout to a game (a
