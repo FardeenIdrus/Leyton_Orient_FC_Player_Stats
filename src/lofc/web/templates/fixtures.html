@@ -10,56 +10,68 @@
       <div class="meta" id="fx-summary">Loading the games…</div>
     </div>
     <div class="fx-top-r">
-      <a class="btn" id="fx-xl" href="/api/fixtures/xlsx" download>⬇ Excel</a>
-      <button type="button" class="btn" id="fx-add-open">+ Add a game</button>
       <div class="fx-seg" role="group" aria-label="Games" id="fx-win">
         <button type="button" data-w="7" aria-pressed="true">Next 7 days</button>
         <button type="button" data-w="14" aria-pressed="false">Next 14 days</button>
         <button type="button" data-w="past" aria-pressed="false">Past 3 weeks</button>
       </div>
+      <button type="button" class="btn" id="fx-add-open">+ Add a game</button>
     </div>
   </div>
 
-  <div class="card" id="fx-filters">
-    <div class="fx-views" role="group" aria-label="Views" id="fx-views"></div>
-    <div class="fx-bar">
-      <div class="f"><span class="fx-lbl" id="fx-lg-l">Leagues</span>
-        <div class="fx-popwrap">
-          <button type="button" class="ctl fx-pop-btn" id="fx-lg-btn" aria-labelledby="fx-lg-l" aria-haspopup="true" aria-expanded="false">All UK &amp; Irish</button>
-          <div class="fx-pop" id="fx-lg-pop" hidden><div class="fx-pop-actions"><button type="button" class="btn small" data-all="fx-lg">All leagues</button></div><div class="fx-pop-list" id="fx-lg-list" data-ms="lg"></div></div>
-        </div></div>
-      <div class="f"><span class="fx-lbl" id="fx-region-l">Regions</span>
-        <div class="fx-popwrap">
-          <button type="button" class="ctl fx-pop-btn" id="fx-region-btn" aria-labelledby="fx-region-l" aria-haspopup="true" aria-expanded="false">All regions</button>
-          <div class="fx-pop" id="fx-region-pop" hidden><div class="fx-pop-actions"><button type="button" class="btn small" data-all="fx-region">All regions</button></div><div class="fx-pop-list" id="fx-region-list" data-ms="region"></div></div>
-        </div></div>
-      <div class="f"><span class="fx-lbl" id="fx-day-l">Days</span>
-        <div class="fx-popwrap">
-          <button type="button" class="ctl fx-pop-btn" id="fx-day-btn" aria-labelledby="fx-day-l" aria-haspopup="true" aria-expanded="false">All days</button>
-          <div class="fx-pop" id="fx-day-pop" hidden><div class="fx-pop-actions"><button type="button" class="btn small" data-all="fx-day">All days</button></div><div class="fx-pop-list" id="fx-day-list" data-ms="day"></div></div>
-        </div></div>
-      <div class="f"><span class="fx-lbl" id="fx-scout-l">Scouts</span>
-        <div class="fx-popwrap">
-          <button type="button" class="ctl fx-pop-btn" id="fx-scout-btn" aria-labelledby="fx-scout-l" aria-haspopup="true" aria-expanded="false">All games</button>
-          <div class="fx-pop" id="fx-scout-pop" hidden><div class="fx-pop-actions"><button type="button" class="btn small" data-all="fx-scout">All games</button></div><div class="fx-pop-list" id="fx-scout-list" data-ms="scout"></div></div>
-        </div></div>
-      <div class="f grow"><label for="fx-q">Club or player</label><input class="ctl" id="fx-q" type="search" placeholder="Search" autocomplete="off"></div>
+  <!-- owner 2026-11-30 (N33): two tabs -- every game, and the games given to a scout -->
+  <div class="fx-tabs" role="tablist" id="fx-tabs">
+    <button type="button" role="tab" data-t="all" aria-selected="true">All games <span id="fx-n-all"></span></button>
+    <button type="button" role="tab" data-t="plan" aria-selected="false">Scout plan <span id="fx-n-plan"></span></button>
+  </div>
+
+  <form class="card fx-add" id="fx-add" hidden>
+    <div class="f"><label for="fx-add-date">Date</label><input class="ctl" type="date" id="fx-add-date" required></div>
+    <div class="f"><label for="fx-add-time">Kick-off (UK)</label><input class="ctl" type="time" id="fx-add-time" value="15:00" required></div>
+    <div class="f"><label for="fx-add-comp">Competition</label><input class="ctl" id="fx-add-comp" placeholder="e.g. EFL Trophy" list="fx-comps"></div>
+    <div class="f grow"><label for="fx-add-home">Home club</label><input class="ctl" id="fx-add-home" list="fx-clubs" required autocomplete="off"></div>
+    <div class="f grow"><label for="fx-add-away">Away club</label><input class="ctl" id="fx-add-away" list="fx-clubs" required autocomplete="off"></div>
+    <datalist id="fx-clubs"></datalist>
+    <datalist id="fx-comps"><option value="EFL Trophy"><option value="FA Cup"><option value="FA Trophy"><option value="Scottish Cup"><option value="Friendly"></datalist>
+    <div class="fx-add-btns"><button type="submit" class="btn primary">Add game</button><button type="button" class="btn" id="fx-add-cancel">Cancel</button></div>
+    <p class="note fx-add-msg" id="fx-add-msg">A club from the list brings its players; any other club is shown by name.</p>
+  </form>
+
+  <div class="card fx-filters" id="fx-filters">
+    <div class="fx-sec s-games">
+      <div class="fx-sec-h">Games</div>
+      <div class="fx-bar">
+        <div class="f"><span class="fx-lbl" id="fx-lg-l">Leagues</span>
+          <div class="fx-popwrap">
+            <button type="button" class="ctl fx-pop-btn" id="fx-lg-btn" aria-labelledby="fx-lg-l" aria-haspopup="true" aria-expanded="false">All UK &amp; Irish</button>
+            <div class="fx-pop" id="fx-lg-pop" hidden><div class="fx-pop-actions"><button type="button" class="btn small" data-all="fx-lg">All leagues</button></div><div class="fx-pop-list" id="fx-lg-list" data-ms="lg"></div></div>
+          </div></div>
+        <div class="f"><span class="fx-lbl" id="fx-region-l">Regions</span>
+          <div class="fx-popwrap">
+            <button type="button" class="ctl fx-pop-btn" id="fx-region-btn" aria-labelledby="fx-region-l" aria-haspopup="true" aria-expanded="false">All regions</button>
+            <div class="fx-pop" id="fx-region-pop" hidden><div class="fx-pop-actions"><button type="button" class="btn small" data-all="fx-region">All regions</button></div><div class="fx-pop-list" id="fx-region-list" data-ms="region"></div></div>
+          </div></div>
+        <div class="f"><span class="fx-lbl" id="fx-day-l">Days</span>
+          <div class="fx-popwrap">
+            <button type="button" class="ctl fx-pop-btn" id="fx-day-btn" aria-labelledby="fx-day-l" aria-haspopup="true" aria-expanded="false">All days</button>
+            <div class="fx-pop" id="fx-day-pop" hidden><div class="fx-pop-actions"><button type="button" class="btn small" data-all="fx-day">All days</button></div><div class="fx-pop-list" id="fx-day-list" data-ms="day"></div></div>
+          </div></div>
+        <div class="f"><span class="fx-lbl" id="fx-scout-l">Scouts</span>
+          <div class="fx-popwrap">
+            <button type="button" class="ctl fx-pop-btn" id="fx-scout-btn" aria-labelledby="fx-scout-l" aria-haspopup="true" aria-expanded="false">All games</button>
+            <div class="fx-pop" id="fx-scout-pop" hidden><div class="fx-pop-actions"><button type="button" class="btn small" data-all="fx-scout">All games</button></div><div class="fx-pop-list" id="fx-scout-list" data-ms="scout"></div></div>
+          </div></div>
+        <div class="f grow"><label class="fx-lbl" for="fx-q">Club or player</label><input class="ctl" id="fx-q" type="search" placeholder="Search" autocomplete="off"></div>
+      </div>
     </div>
 
-    <form class="fx-add" id="fx-add" hidden>
-      <div class="f"><label for="fx-add-date">Date</label><input class="ctl" type="date" id="fx-add-date" required></div>
-      <div class="f"><label for="fx-add-time">Kick-off (UK)</label><input class="ctl" type="time" id="fx-add-time" value="15:00" required></div>
-      <div class="f"><label for="fx-add-comp">Competition</label><input class="ctl" id="fx-add-comp" placeholder="e.g. EFL Trophy" list="fx-comps"></div>
-      <div class="f grow"><label for="fx-add-home">Home club</label><input class="ctl" id="fx-add-home" list="fx-clubs" required autocomplete="off"></div>
-      <div class="f grow"><label for="fx-add-away">Away club</label><input class="ctl" id="fx-add-away" list="fx-clubs" required autocomplete="off"></div>
-      <datalist id="fx-clubs"></datalist>
-      <datalist id="fx-comps"><option value="EFL Trophy"><option value="FA Cup"><option value="FA Trophy"><option value="Scottish Cup"><option value="Friendly"></datalist>
-      <div class="fx-add-btns"><button type="submit" class="btn primary">Add game</button><button type="button" class="btn" id="fx-add-cancel">Cancel</button></div>
-      <p class="note fx-add-msg" id="fx-add-msg">A club from the list brings its players; any other club is shown by name.</p>
-    </form>
+    <div class="fx-sec s-views" id="fx-sec-views">
+      <div class="fx-sec-h">Players to show</div>
+      <div class="fx-views" role="group" aria-label="Views" id="fx-views"></div>
+    </div>
 
-    <details class="fx-more" id="fx-more">
-      <summary>More filters <span class="note" id="fx-more-n"></span></summary>
+    <details class="fx-sec s-more fx-more" id="fx-more">
+      <summary class="fx-sec-h">More filters <span class="fx-more-n" id="fx-more-n"></span></summary>
       <div class="fx-grid">
         <div class="fx-grp"><span class="fx-lbl">Scout verdict (any report)</span><div class="fx-chips" data-g="verdict">
           <label data-tip="A scout report with the verdict Sign"><input type="checkbox" value="Sign">Sign</label><label data-tip="A scout report with the verdict Monitor Priority"><input type="checkbox" value="Monitor Priority">Monitor Priority</label>
@@ -77,11 +89,19 @@
         <div class="fx-grp"><span class="fx-lbl">Show only games with at least</span><div class="fx-chips" data-g="least" data-one>
           <label data-tip="Only games where 2+ players pass every filter you chose"><input type="checkbox" value="2">2 matching players</label><label data-tip="Only games where 3+ players pass every filter you chose"><input type="checkbox" value="3">3 matching players</label></div></div>
       </div>
-      <p class="note">Filters in different boxes must all be true of the same player; ticks in one box are alternatives. Click a ticked option again to clear it.</p>
+      <p class="note fx-more-note">Different boxes must all be true of the same player; ticks in one box are alternatives. Click a tick again to clear it.</p>
     </details>
   </div>
 
-  <div class="fx-listbar">
+  <!-- Scout plan bar: pick a scout, download his file (head of recruitment) or your own (scout) -->
+  <div class="card fx-planbar" id="fx-planbar" hidden>
+    <div class="f" id="fx-ps-wrap"><label class="fx-lbl" for="fx-ps">Scout</label><select class="ctl" id="fx-ps"></select></div>
+    <span class="fx-sp"></span>
+    <a class="btn xl" id="fx-plan-one" download>⬇ Download for this scout</a>
+    <a class="btn" id="fx-plan-all" download data-tip="Every scout's plan, one sheet each. For you, not for sending.">⬇ Download all scouts</a>
+  </div>
+
+  <div class="fx-listbar" id="fx-listbar">
     <div class="fx-status" id="fx-status"></div>
     <div class="fx-listctl">
       <div class="fx-seg sm" role="group" aria-label="Show" id="fx-by">
@@ -91,12 +111,13 @@
       </div>
       <label class="fx-inl" for="fx-sort">Order</label>
       <select class="ctl fx-sort" id="fx-sort"><option value="time">Kick-off</option><option value="most">Most matching players</option></select>
+      <a class="btn" id="fx-xl" href="/api/fixtures/xlsx" download>⬇ Excel</a>
     </div>
   </div>
 
   <p class="note fx-key" id="fx-key" hidden></p>
   <datalist id="fx-scouts"></datalist>
-  <div class="card" id="fx-list" data-writes><p class="note">Loading…</p></div>
+  <div class="card fx-list" id="fx-list" data-writes><p class="note">Loading…</p></div>
 </section>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ static_url('js/fixtures.js') }}"></script>{% endblock %}

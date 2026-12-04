@@ -52,3 +52,15 @@ def test_link_report_and_relink_keeps_it():
     srl.relink(e)                                   # the sync re-resolves every report
     got = pd.read_sql("SELECT player_id FROM scout_reports WHERE submission_id = 's1'", e)
     assert int(got.iloc[0]["player_id"]) == 34605
+
+
+def test_watch_lists_per_game_set_unset_and_cleared_with_the_assignment():
+    """Owner 2026-11-30 (N33): the players each assigned game's scout watches."""
+    e = _engine()
+    st.assign(e, "m:1", None, by=2, name="Scout A")
+    st.set_watch(e, "m:1", [7, 8], by=2)
+    st.watch(e, "m:1", 9, True, by=2)
+    st.watch(e, "m:1", 7, False, by=2)
+    assert st.watch_lists(e) == {"m:1": [8, 9]}
+    st.assign(e, "m:1", None, by=2)                 # unassigned: his list goes with it
+    assert st.watch_lists(e) == {}

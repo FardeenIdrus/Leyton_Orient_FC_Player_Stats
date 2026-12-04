@@ -243,3 +243,69 @@ def test_filters_are_kept_when_leaving_and_coming_back():
     js = (Path(lofc.web.__file__).parent / "static" / "js" / "fixtures.js").read_text()
     assert "restoreState('fixtures');" in js and "rememberState('fixtures');" in js
     assert "applyState(readState());" in js and "saveState();" in js
+
+
+# ---- scout plans (owner 2026-11-30, N33) ------------------------------------------------------
+def _plan_data():
+    d = _data()
+    d["games"][0].update(scout="Ann Scout", watch=["7"])
+    d["games"].append({"key": "m:2", "at": "2026-11-30T15:00:00", "lg": "League One", "home": "Bolton", "away": "Leyton Orient",
+                       "hs": 20, "as": 10, "manual": False, "assigned": None, "scout": "J. Smith", "watch": ["7"]})
+    return d
+
+
+def test_visible_to_a_scout_only_his_own_games():
+    from types import SimpleNamespace as NS
+    games = [{"key": "m:1", "assigned": 5, "scout": "Ann Scout", "watch": [1]},
+             {"key": "m:2", "assigned": None, "scout": "J. Smith", "watch": [2]},
+             {"key": "m:3", "assigned": None, "scout": "ann scout", "watch": [3]}]
+    out = api.scout_view(games, NS(id=5, full_name="Ann Scout"))
+    assert [(g["scout"], g["watch"]) for g in out] == [("Ann Scout", [1]), (None, []), ("ann scout", [3])]
+
+
+def test_one_file_per_scout_holds_only_his_games_and_watched_players():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    wb = load_workbook(BytesIO(api.plan_workbook(_plan_data(), ["Ann Scout"])))
+    assert wb.sheetnames == ["Ann Scout"]
+    rows = [r for r in wb["Ann Scout"].values]
+    assert rows[0][0] == "Player" and "Leyton Orient v Bolton" in rows[1][0]
+    assert rows[2][0] == "Form Man" and len([r for r in rows if r[0] and " v " in str(r[0])]) == 1   # not J. Smith's game
+
+
+def test_the_overview_has_a_sheet_per_scout():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    wb = load_workbook(BytesIO(api.plan_workbook(_plan_data(), ["Ann Scout", "J. Smith"])))
+    assert wb.sheetnames == ["Ann Scout", "J. Smith"]
+
+
+def test_a_scout_cannot_change_watch_lists_and_only_downloads_his_own_plan(db):
+    c = _client("scout")
+    assert c.post("/api/fixtures/watch", json={"key": "m:1", "player_id": 7, "on": True}, headers=H).status_code == 403
+    assert c.get("/api/fixtures/plans.xlsx").status_code == 403
+    assert c.get("/api/fixtures/plan.xlsx?scout=Someone%20Else").status_code == 403
+    h = _client("head_of_recruitment")
+    assert h.post("/api/fixtures/watch", json={"key": "m:1", "player_id": 7, "on": True}, headers=H).json() == {"ok": True}
+    assert st.watch_lists(db) == {"m:1": [7]}
+    assert h.post("/api/fixtures/watch/set", json={"key": "m:1", "player_ids": [8, 9]}, headers=H).json() == {"ok": True}
+    assert st.watch_lists(db) == {"m:1": [8, 9]}
+
+
+def test_the_page_has_scout_plan_tab_watch_ticks_downloads_and_any_assigned():
+    """Owner 2026-11-30 (N33): All games / Scout plan tabs; Watch ticks per game (priorities
+    pre-ticked on assign); scout and players edited in the plan; a file per scout; Any assigned."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    html = (root / "templates" / "fixtures.html").read_text()
+    assert 'data-t="all"' in html and 'data-t="plan"' in html and 'id="fx-planbar"' in html
+    assert "Download all scouts" in html and 'class="fx-sec s-games"' in html and 'class="fx-sec s-views"' in html
+    js = (root / "static" / "js" / "fixtures.js").read_text()
+    assert "function drawPlan" in js and "data-pe=" in js and "Edit players" in js
+    assert "/api/fixtures/watch'" in js and "/api/fixtures/watch/set'" in js and "filter(p => p.pri)" in js
+    assert "/api/fixtures/plan.xlsx?win=" in js and "/api/fixtures/plans.xlsx?win=" in js and "Download my plan" in js
+    assert "'Any assigned'" in js and "sel.scout.has(ANY)" in js
+    assert "tab: tab === 'all' ? '' : tab" in js                        # the tab is remembered
+    css = (root / "static" / "css" / "fixtures.css").read_text()
+    assert "table-layout:fixed" in css and "font-size:17px" in css         # aligned columns; ~15% larger

@@ -1253,3 +1253,16 @@ class ScoutReportLink(Base):
     player_id: Mapped[int] = mapped_column(BigInteger)
     linked_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     linked_at: Mapped[datetime.datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class FixtureWatch(Base):
+    """A player the scout is to watch at an assigned game (owner 2026-11-30, N33). USER DATA."""
+
+    __tablename__ = "fixture_watch"
+    __table_args__ = (UniqueConstraint("fixture_key", "player_id", name="uq_fixture_watch"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fixture_key: Mapped[str] = mapped_column(String, index=True)
+    player_id: Mapped[int] = mapped_column(BigInteger)
+    added_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    added_at: Mapped[datetime.datetime] = mapped_column(DateTime, server_default=func.now())

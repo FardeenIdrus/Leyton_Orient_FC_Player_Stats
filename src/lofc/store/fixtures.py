@@ -11,11 +11,12 @@ import datetime
 import pandas as pd
 from sqlalchemy import delete, insert, select, update
 
-from lofc.store.models import FixtureAssignment, ManualFixture, ScoutReportLink
+from lofc.store.models import FixtureAssignment, FixtureWatch, ManualFixture, ScoutReportLink
 
 _A = FixtureAssignment.__table__
 _M = ManualFixture.__table__
 _L = ScoutReportLink.__table__
+_W = FixtureWatch.__table__
 
 
 def assign(engine, key: str, user_id: int | None, by: int | None, name: str | None = None) -> None:
@@ -24,6 +25,8 @@ def assign(engine, key: str, user_id: int | None, by: int | None, name: str | No
     name = (name or "").strip() or None
     with engine.begin() as conn:
         conn.execute(delete(_A).where(_A.c.fixture_key == key))
+        if user_id is None and not name:                # unassigned: the watch list goes too
+            conn.execute(delete(_W).where(_W.c.fixture_key == key))
         if user_id is not None or name:
             conn.execute(insert(_A).values(fixture_key=key, user_id=None if user_id is None else int(user_id),
                                            scout_name=None if user_id is not None else name, assigned_by=by,
@@ -82,3 +85,31 @@ def link_report(engine, submission_id: str, player_id: int, by: int | None) -> N
 def report_links(engine) -> dict:
     with engine.connect() as conn:
         return {s: int(p) for s, p in conn.execute(select(_L.c.submission_id, _L.c.player_id)).all()}
+
+
+def set_watch(engine, key: str, player_ids, by: int | None) -> None:
+    """Replace a game's watch list (owner 2026-11-30, N33)."""
+    with engine.begin() as conn:
+        conn.execute(delete(_W).where(_W.c.fixture_key == key))
+        for pid in dict.fromkeys(int(p) for p in player_ids):
+            conn.execute(insert(_W).values(fixture_key=key, player_id=pid, added_by=by,
+                                           added_at=datetime.datetime.now()))
+
+
+def watch(engine, key: str, player_id: int, on: bool, by: int | None) -> None:
+    """Tick (on) or untick one player for a game."""
+    with engine.begin() as conn:
+        conn.execute(delete(_W).where(_W.c.fixture_key == key, _W.c.player_id == int(player_id)))
+        if on:
+            conn.execute(insert(_W).values(fixture_key=key, player_id=int(player_id), added_by=by,
+                                           added_at=datetime.datetime.now()))
+
+
+def watch_lists(engine) -> dict:
+    """fixture key -> [player_id, ...] (sorted)."""
+    with engine.connect() as conn:
+        rows = conn.execute(select(_W.c.fixture_key, _W.c.player_id)).all()
+    out: dict = {}
+    for k, p in rows:
+        out.setdefault(k, []).append(int(p))
+    return {k: sorted(v) for k, v in out.items()}

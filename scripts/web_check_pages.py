@@ -4118,7 +4118,12 @@ def fixtures_first_view(s, w):
     s.note("fixtures: nothing hidden by default", None if "hidden" not in st else st)
     s.note("fixtures: one game open on arrival", None if s.page.locator("tr.fx-open").count() == 1 else "none open")
     heads = s.page.locator("tr.fx-open table.fx-ps").first.locator("th").all_inner_texts()
-    s.note("fixtures: player columns", None if heads == ["Player", "Why watch", "Last 5 games", "Season Overall", "Scout reports"] else str(heads))
+    s.note("fixtures: player columns", None if heads[-5:] == ["Player", "Why watch", "Last 5 games", "Season Overall", "Scout reports"] and heads[:1] in (["Watch"], ["Player"]) else str(heads))
+    # owner 2026-11-30 (N33): columns line up down the page; text ~15% larger
+    lefts = s.page.evaluate("() => new Set([...document.querySelectorAll('#fx-list table.fx-t')].map(t => Math.round(t.querySelector('td.fx-counts')?.getBoundingClientRect().left || 0))).size")
+    s.note("fixtures: game columns aligned across days", None if lefts <= 1 else f"{lefts} different column starts")
+    fs = s.page.evaluate("() => parseFloat(getComputedStyle(document.querySelector('td.fx-game')).fontSize)")
+    s.note("fixtures: game text larger", None if fs >= 17 else f"{fs}px")
     tips = s.page.evaluate("() => [...document.querySelectorAll('.fx-why')].every(e => e.dataset.tip && e.dataset.tip.length > 10)")
     s.note("fixtures: every reason says what it means (hover)", None if tips else "a reason without a meaning")
     # owner 2026-11-27 (C): the seven views in one row, the filters on one line, from 1280 px
@@ -4273,6 +4278,41 @@ def fixtures_player_link_and_past(s, w):
         s.note("fixtures: a past game shows reports and standouts", None if len(subs) == 2 and subs[1].startswith("Standouts") else str(subs))
     s.shot("fixtures_past", w, full=True)
 
+
+def fixtures_scout_plan(s, w):
+    """Owner 2026-11-30 (N33): assign a scout -> his priorities are pre-ticked; the Scout plan tab
+    lists the game with its ticked players; the head of recruitment edits them there; one file
+    per scout and one for all. The test assignment is removed at the end."""
+    s.goto("/fixtures", check=False)
+    if not _fx_ready(s):
+        return s.note("fixtures: scout plan", skipped="no fixtures here")
+    box = s.page.locator("tr.fx-row.open input.fx-assign").first
+    if not box.count():
+        return s.note("fixtures: scout plan", skipped="cannot assign here")
+    key = box.get_attribute("data-as")
+    prev = box.input_value()
+    s.step("fixtures: assign a test scout", lambda p: (box.fill("Harness Scout"), box.press("Enter"), box.blur()))
+    s.page.wait_for_timeout(800)
+    on = s.page.locator("tr.fx-open .fx-wc input:not([disabled])").count()
+    s.note("fixtures: Watch ticks open once a scout is assigned", None if on else "ticks still disabled")
+    s.step("fixtures: Scout plan tab", lambda p: p.locator('#fx-tabs [data-t="plan"]').click(timeout=3000))
+    s.note("fixtures: Scout plan lists the game", None if s.page.locator(f'.fx-plan-g [data-as="{key}"]').count() else "game not in plan")
+    s.page.select_option("#fx-ps", "Harness Scout")
+    s.page.wait_for_timeout(200)
+    href = s.page.evaluate("() => document.querySelector('#fx-plan-one')?.href || ''")
+    r = s.page.request.get(href) if href else None
+    s.note("fixtures: a scout's file downloads", None if r is not None and r.status == 200 and r.body()[:2] == b"PK" else str(r.status if r else "no link"))
+    r2 = s.page.request.get(s.page.evaluate("() => document.querySelector('#fx-plan-all').href"))
+    s.note("fixtures: all scouts file downloads", None if r2.status == 200 and r2.body()[:2] == b"PK" else str(r2.status))
+    s.step("fixtures: Edit players", lambda p: p.locator(f'.fx-plan-g [data-pe="{key}"]').click(timeout=3000))
+    s.note("fixtures: Edit players shows Watch ticks", None if s.page.locator(".fx-plan-g .fx-wc input").count() else "no ticks")
+    s.shot("fixtures_scout_plan", w, full=True)
+    # put it back as it was
+    pb = s.page.locator(f'.fx-plan-g [data-as="{key}"]')
+    s.step("fixtures: remove the test scout", lambda p: (pb.fill(prev), pb.press("Enter"), pb.blur()))
+    s.page.wait_for_timeout(800)
+    s.step("fixtures: back to All games", lambda p: p.locator('#fx-tabs [data-t="all"]').click(timeout=3000))
+
 PAGES = {
     "home": {"path": "/", "exercise": False, "scenarios": [home_first_view, nav_no_assess]},
     "players": {"path": "/players", "exercise": False, "scenarios": [
@@ -4306,7 +4346,7 @@ PAGES = {
         scout_first_view, scout_filters_url, scout_squad_role, scout_search_and_age, scout_by_club, scout_tabs, scout_list_height, scout_open_report,
         scout_name_opens_card, scout_sort, scout_remembers]},
     "fixtures": {"path": "/fixtures", "exercise": False, "scenarios": [
-        fixtures_first_view, fixtures_views_and_filters, fixtures_player_link_and_past, fixtures_remembers]},
+        fixtures_first_view, fixtures_views_and_filters, fixtures_player_link_and_past, fixtures_remembers, fixtures_scout_plan]},
     "watchlist": {"path": "/watchlist", "exercise": True, "scenarios": [
         watchlist_first_view, watchlist_filters, watchlist_editor, watchlist_suggestions,
         watchlist_name_opens_card, watchlist_download, watchlist_remembers]},
