@@ -13,7 +13,7 @@ new features.
 | # | What | Waits on |
 |---|---|---|
 | N33 | **Fixtures redesign + scout plans — commit 84a3de2 pushed 2026-12-04; deploy running.** Tabs All games / Scout plan; Watch ticks per game (Sign / MP pre-ticked on assign; unassign clears); scout and players edited in the plan (head of recruitment); a scout sees only his own games (D3); Excel one file per scout (`/api/fixtures/plan.xlsx`) + all scouts (`/plans.xlsx`, head of recruitment only); 'Any assigned' in Scouts; text ~15% larger, fixed aligned columns, open game as a white panel, filters in 3 coloured sections. Migration f6a2c8d4e913 (`fixture_watch`) | Owner: after the deploy, check live as head of recruitment AND as a scout login |
-| N34 | **Pipeline step label is stale:** "Match scores: per-match IMPECT, English leagues" (`pipeline.py`) — the pull now covers every UK & Irish league (N28). Label only | Owner: approve the wording "Match scores: per-match IMPECT, UK & Irish leagues (monitoring only)" |
+| N34 | **DONE 2026-12-04 (label only, not yet deployed) — Pipeline step label was stale:** "Match scores: per-match IMPECT, English leagues" (`pipeline.py`) — the pull now covers every UK & Irish league (N28). Label only | Owner: approve the wording "Match scores: per-match IMPECT, UK & Irish leagues (monitoring only)" |
 | N35 | **Phase 6 Home page** (the last phase of the owner's 2026-11-23 order, N13) | Owner: plan → go |
 | N25 | **Watchlist "This week on the watchlist"** (approved 2026-11-23; build after Fixtures). Detail in the row below | Owner: go-ahead to plan |
 | N8 | **Cross-league audit: the MEDIUM and LOW findings** (3–10) are not yet decided; HIGH 1 and 2 are live. Detail in the row below | Owner: decide which to fix |

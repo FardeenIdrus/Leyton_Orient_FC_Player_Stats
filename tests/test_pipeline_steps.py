@@ -114,3 +114,13 @@ def test_scraping_still_runs_by_default(impect_only):
     modules = _modules(build_steps())
     assert TM_SQUADS in modules
     assert TM_LOANS in modules
+
+
+def test_the_match_score_step_names_every_uk_and_irish_league():
+    """Owner 2026-12-04 (N34): the pull covers every UK & Irish league since N28, not only the
+    English ones; the step's name said "English leagues"."""
+    from pathlib import Path
+    import lofc.pipeline
+    src = Path(lofc.pipeline.__file__).read_text()
+    assert '"Match scores: per-match IMPECT, UK & Irish leagues (monitoring only)"' in src
+    assert "IMPECT, English leagues" not in src
