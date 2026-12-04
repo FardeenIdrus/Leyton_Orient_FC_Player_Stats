@@ -151,3 +151,37 @@ def test_deploy_builds_when_it_restarts_itself(tmp_path):
     push("b.txt", change_script=True)
     built, out = run()
     assert built and "restarting with the new version" in out
+
+
+@pytest.mark.skipif(__import__("shutil").which("flock") is None, reason="needs flock (Linux: the server, Docker)")
+def test_a_second_deploy_stops_while_one_is_running(tmp_path):
+    """Owner 2026-12-04: deploy.sh was started twice a few seconds apart; both would pull, build
+    and switch the web containers at once. A second run now stops at once while one runs, and
+    the lock is free again when the first finishes."""
+    import os, time
+    srv, bin_ = tmp_path / "srv", tmp_path / "bin"
+    (srv / "scripts").mkdir(parents=True); bin_.mkdir()
+    (srv / "scripts" / "deploy.sh").write_text((ROOT / "scripts" / "deploy.sh").read_text())
+    (srv / "scripts" / "web_switch.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+    # stub git: one commit, nothing pulled; stub docker: the build takes 3 s (the lock is held)
+    (bin_ / "git").write_text('#!/usr/bin/env bash\ncase "$1" in rev-parse) echo abc123;; esac\nexit 0\n')
+    (bin_ / "docker").write_text('#!/usr/bin/env bash\ncase " $* " in *" build "*) sleep 3;; esac\nexit 0\n')
+    for f in (srv / "scripts" / "deploy.sh", srv / "scripts" / "web_switch.sh", bin_ / "git", bin_ / "docker"):
+        f.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "LOFC_REPO_ROOT": str(srv),
+           "LOFC_COMPOSE_FILE": "x.yml", "LOFC_DEPLOY_LOCK": str(tmp_path / "deploy.lock")}
+    cmd = ["bash", str(srv / "scripts" / "deploy.sh")]
+    first = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    time.sleep(1)
+    second = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=10)
+    assert second.returncode == 1 and "another deploy is already running" in second.stdout
+    out, _ = first.communicate(timeout=30)
+    assert first.returncode == 0 and "deployed at abc123" in out
+    third = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=10)   # lock free again
+    assert third.returncode == 0 and "nothing new" in third.stdout
+
+
+def test_the_lock_is_kept_when_deploy_restarts_itself():
+    text = (ROOT / "scripts" / "deploy.sh").read_text()
+    assert 'flock -n 9' in text and 'export LOFC_DEPLOY_LOCKED=1' in text
+    assert text.index("flock -n 9") < text.index("git pull --ff-only")

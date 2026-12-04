@@ -22,7 +22,8 @@
 # full. Not "git pull found nothing": the code on disk can be current while the site is not
 # (owner 2026-11-23, N20 -- the chart fix sat on disk unbuilt).
 #
-# Exit codes: 0 deployed (or already current), 1 something failed -- read the output.
+# Exit codes: 0 deployed (or already current), 1 something failed or another deploy is running
+# -- read the output.
 
 set -euo pipefail
 
@@ -36,6 +37,24 @@ COMPOSE_FILE="${LOFC_COMPOSE_FILE:-$REPO_ROOT/docker-compose.prod.yml}"
 cd "$REPO_ROOT"
 
 say() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+
+# One deploy at a time (owner 2026-12-04: it was started twice a few seconds apart; both would
+# pull, build and switch the web containers at once). The lock is held on fd 9 until this
+# script ends -- also across the re-run below, which inherits fd 9 (LOFC_DEPLOY_LOCKED) -- and
+# the kernel frees it if the script dies. flock is on the server (Linux); a Mac has none.
+LOCK="${LOFC_DEPLOY_LOCK:-/tmp/lofc_deploy.lock}"
+if [ -z "${LOFC_DEPLOY_LOCKED:-}" ]; then
+    if command -v flock >/dev/null 2>&1; then
+        exec 9>"$LOCK"
+        if ! flock -n 9; then
+            say "another deploy is already running -- this one stops. Wait for it: tail -f /tmp/deploy.log"
+            exit 1
+        fi
+        export LOFC_DEPLOY_LOCKED=1
+    else
+        say "flock not found -- running without the one-deploy-at-a-time lock"
+    fi
+fi
 
 before=$(git rev-parse --short HEAD)
 say "current: $before"
