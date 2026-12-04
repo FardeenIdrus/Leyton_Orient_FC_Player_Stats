@@ -5,29 +5,33 @@
 > Last updated: **2026-12-04**.
 
 **Current focus.** The web front end is the only site (the Streamlit fallback address was
-retired with N16). Fixtures + scout plans (N33) are deploying. Correctness and clarity before
+retired with N16). Fixtures + scout plans (N33) are live; Fixtures phases 1–3 + speed (N39) are built, not yet deployed. Correctness and clarity before
 new features.
 
 ## Now
 
 | # | What | Waits on |
 |---|---|---|
-| N33 | **Fixtures redesign + scout plans — commit 84a3de2 pushed 2026-12-04; deploy running.** Tabs All games / Scout plan; Watch ticks per game (Sign / MP pre-ticked on assign; unassign clears); scout and players edited in the plan (head of recruitment); a scout sees only his own games (D3); Excel one file per scout (`/api/fixtures/plan.xlsx`) + all scouts (`/plans.xlsx`, head of recruitment only); 'Any assigned' in Scouts; text ~15% larger, fixed aligned columns, open game as a white panel, filters in 3 coloured sections. Migration f6a2c8d4e913 (`fixture_watch`) | Owner: after the deploy, check live as head of recruitment AND as a scout login |
-| N34 | **DONE 2026-12-04 (label only, not yet deployed) — Pipeline step label was stale:** "Match scores: per-match IMPECT, English leagues" (`pipeline.py`) — the pull now covers every UK & Irish league (N28). Label only | Owner: approve the wording "Match scores: per-match IMPECT, UK & Irish leagues (monitoring only)" |
-| N35 | **Phase 6 Home page** (the last phase of the owner's 2026-11-23 order, N13) | Owner: plan → go |
+| N39 | **Fixtures phases 1–3 + speed (owner 2026-12-04) — BUILT, tests + screen checks pass; not committed.** (1) "Missed" removed: a standout with no report says **Never scouted** (badge + "N never scouted" chip); key line = Standout only. (2) More filters: one row per group, label in a fixed left column, options on one line (1280–1920), chips show ✓; labels "Top 20% in 3+ of last 5", "Top 20% in 6+ of last 10", "Minutes up (any age)", "Games with at least". (3) By scout: every player with his reason (no …); Game column = teams (one line) / date · kick-off / competition · region; past = Players he reported (Verdict · Overall · Game) + Standouts not reported (Overall · Game), one player per line in fixed columns that line up; Game = his "better than %" in that game, 45+ min (`core/fixtures.game_scores`, sent as `g.gp`); a dash always has a reason on hover; Not covered = standouts. Speed A: reports grouped by day once (`core/fixtures.reports_by_day`; local past build 0.25 s → 0.05 s). Speed B: each window kept in the browser 5 min; any change clears | Owner: commit + deploy (code only); check Past 3 weeks speed live |
+| N34 | **DONE 2026-12-04 (label only; commit 27b07ce pushed, not deployed — goes out with N39) — Pipeline step label was stale:** "Match scores: per-match IMPECT, English leagues" (`pipeline.py`) — the pull now covers every UK & Irish league (N28). Label only | Owner: approve the wording "Match scores: per-match IMPECT, UK & Irish leagues (monitoring only)" |
+| N35 | **Phase 6 Home page** (the last phase of the owner's 2026-11-23 order, N13). Owner 2026-12-04: no Data tab, no Mark all as read, Stars of the round unclear. Proposal = 3 sections (Games to scout this week; What changed: watchlist reports + new Sign / MP not on the list; Standouts not on our radar). MOCKUP (real local data): https://claude.ai/artifact/RAEUrkXaNp7pZBwXED6a7a (copy club_docs/mockups/home_mockup_v3.html, not in git) | Owner: review mockup; D1-D3 |
+| N38 | **Game performances: minimum minutes 45 → 20 (head of recruitment, 2026-12-04). NOT to build yet: Home page first (owner).** The 45 is set twice (`core/game_performances.MIN_MINUTES`, `model/game_scoring.MIN_MINUTES`): the second also decides which games are rated and form the pool behind every "better than %", so it changes the Fixtures signals (in form, rising, standouts) too. Needs a decision: Game performances only, or every per-game rule | Owner: after N35 |
 | N25 | **Watchlist "This week on the watchlist"** (approved 2026-11-23; build after Fixtures). Detail in the row below | Owner: go-ahead to plan |
 | N8 | **Cross-league audit: the MEDIUM and LOW findings** (3–10) are not yet decided; HIGH 1 and 2 are live. Detail in the row below | Owner: decide which to fix |
 | N22 | **Fixtures rule "Top 10 in his league at a position where we're short" flags almost everyone** — rethink or drop | Owner decision |
 | N23 | **Player page Physical table: "vs ours" cuts off raw gaps at 1280 px** | Fix when convenient (small) |
 | N27 | **Streamlit code still in the repo** (`src/lofc/dashboard/` tabs + app, `streamlit` packages; the web site still reads `dashboard/loaders.py` and `dashboard/auth.py`, so those move, not go) | Owner: approve the cleanup |
 | N36 | **Region list check** (e.g. Wrexham's region on Fixtures) | Check against the club list |
+| N40 | **Phase 4: Squads & loans redesign** (owner 2026-12-04): remove the amber/yellow stale styling (`squads.css` `.stale`), a quiet "Data as of" line, plain Contract / Loan text, aligned filter sections. Clickable mockup first | After N39 |
+| N41 | **Odd kick-off: Barrow v Bournemouth U21 (EFL Trophy, 28 Nov) shows 03:00** on the local data — check the stored time against the provider | Check (small) |
 | N37 | **Injuries refresh** (G4): the Transfermarkt injury scrape is a Mac-only manual job (DEPLOY.md) | Owner: run on the Mac when wanted |
 | N4 | **Server reboot** — "System restart required" (OS updates, seen 2026-11-16) | Owner picks a quiet time (brief downtime) |
 
-### Live — detail kept (all on the server; checked 2026-12-04: the live site serves commit 160e457's code)
+### Live — detail kept (all on the server; 2026-12-04: the owner's deploy log shows 84a3de2 deployed)
 
 | # | What | Status |
 |---|---|---|
+| N33 | **Fixtures redesign + scout plans — LIVE 2026-12-04 (84a3de2).** Tabs All games / Scout plan; Watch ticks per game (Sign / MP pre-ticked on assign; unassign clears); scout and players edited in the plan (head of recruitment); a scout sees only his own games (D3); Excel one file per scout (`/api/fixtures/plan.xlsx`) + all scouts (`/plans.xlsx`, head of recruitment only); 'Any assigned' in Scouts; text ~15% larger, fixed aligned columns, open game as a white panel, filters in 3 coloured sections. Migration f6a2c8d4e913 (`fixture_watch`) | Live. Owner: check as head of recruitment AND as a scout login |
 | N1 | **Squads & loans rebuild — BUILT locally 2026-11-16 (owner-approved full scope), NOT deployed.** League (all 25) → Club → squad = Impect minutes AT THAT CLUB (new table `impect_squad_minutes`, migration d3e8a1c5f720, step "Squad minutes" after "Current club"; a mover is at both clubs) + Transfermarkt-registered players with none. Club names: `reference/club_crosswalk.csv` (45 rows: 43 normalised, Rangers/Celtic by hand; 0 TM clubs unmatched). Columns Player · Position · Age · Minutes · Rating (own league only) · Contract to · Loan; markers "TM only, no minutes" / "Not on TM list (7 Sep)" / "Now at <club>"; views Squad · Loans in · Loans out; filters position, max age, contract <6/<12 months, loan, Preferred foot (restored 2026-11-16 at owner's request: Left/Right include two-footed, unknown hidden; ours then Transfermarkt's; filter only, no column); date line with amber > 30 days; no TM data → columns hidden; Rating sorts only within one league (server-enforced); CSV = screen + Note. Per-club minutes used only where they add up to the combined table's (else the combined table). Opens on Leyton Orient. Open for owner: default club; "Played" tile name; ages whole years | LIVE |
 | N2 | **Documentation brought to the current state** (README, DEPLOY, docs/*, cli_commands, this file, BUILD_PLAN) | LIVE |
 | N3 | **Confirm the not-rated-wording deploy** (d52e442: "—" + one line on Compare, Squads, Watchlist, Scout reports, Physical). Owner 2026-11-16: "deploy in progress" | LIVE |
@@ -76,7 +80,7 @@ new features.
 
 | Date | What |
 |---|---|
-| 2026-12-04 | Fixtures redesign + scout plans (N33, 84a3de2) pushed; deploy running |
+| 2026-12-04 | LIVE: Fixtures redesign + scout plans (N33, 84a3de2) — owner's deploy log: "deployed at 84a3de2", web-blue healthy |
 | 2026-11-30 | LIVE (160e457): Players form filters; scores for players under the ranking minutes (180+); PL2 ranked from 270 minutes; SkillCorner same-name rule for every league + checked link list (out of git); scout-report name variants; Squads & loans Transfermarkt join by club and name |
 | 2026-11-27 | LIVE: Fixtures page (N30) incl. Past 3 weeks; Scout reports club search + By club (N31); Game performances one table (N26); match pull for every UK & Irish league (N28); KPI re-pull bug fixed (N29) |
 | 2026-11-23 | LIVE: Club vs League One raw Gap closed; Scout reports list height; Watchlist redesign + Streamlit site retired; per-match scores + Game performances; per-game club scoring; deploy skip fix |

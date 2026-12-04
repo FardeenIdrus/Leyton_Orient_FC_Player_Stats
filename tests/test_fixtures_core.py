@@ -139,6 +139,31 @@ def test_past_game_lists_the_reports_filed_at_it():
     assert [r["p"] for r in got] == ["A", "B"]
 
 
+def test_reports_by_day_give_the_same_reports_as_the_full_scan():
+    """Owner 2026-12-04 (speed A): Past 3 weeks converted every report once per game (seconds on
+    the server). Reports grouped by day once give exactly the same reports per game."""
+    reps = pd.DataFrame({"player_name": ["A", "B", "C", "D", "E"], "verdict": ["Sign", "Monitor", "Monitor", "Sign", None],
+                         "scout": ["Ann", "Bob", "Ann", "Ann", "Cy"], "player_id": [1.0, None, 2.0, 3.0, None],
+                         "home_team": ["Leyton Orient", "Orient", "Bolton", "Leyton Orient", "Leyton Orient"],
+                         "away_team": ["Bolton", "Bolton Wanderers", "Leyton Orient", "Bolton", "Bolton"],
+                         "fixture_date": pd.to_datetime(["2026-11-21", "2026-11-22", "2026-11-21", "2026-11-25", None])})
+    idx = fx.reports_by_day(reps)
+    for at, h, a in [("2026-11-21 15:00", "Leyton Orient", "Bolton Wanderers"), ("2026-11-21 19:45", "Bolton", "Leyton Orient"),
+                     ("2026-11-23 12:00", "Orient", "Bolton"), ("2026-11-25 15:00", "Leyton Orient", "Bolton"), ("2026-12-01", "X", "Y")]:
+        assert fx.reports_at(idx, pd.Timestamp(at), h, a) == fx.reports_at(reps, pd.Timestamp(at), h, a)
+    assert [r["p"] for r in fx.reports_at(idx, pd.Timestamp("2026-11-21 15:00"), "Leyton Orient", "Bolton Wanderers")] == ["A", "B"]
+    assert fx.reports_by_day(pd.DataFrame()) == {} and fx.reports_at({}, pd.Timestamp("2026-11-21"), "A", "B") == []
+
+
+def test_game_scores_for_the_players_reported_45_minutes_only():
+    """Owner 2026-12-04: By scout shows how each reported player did in the game the scout saw
+    ("better than %" at his position), any score -- not only Top games; under 45 min: none."""
+    club = pd.DataFrame({"match_id": [1, 1, 1, 2], "player_id": [7.0, 8.0, 9.0, 7.0],
+                         "minutes": [90, 30, 60, 90], "overall_pct": [54.4, 99.0, None, 81.0]})
+    assert fx.game_scores(club) == {(1, 7): 54, (2, 7): 81}
+    assert fx.game_scores(pd.DataFrame()) == {}
+
+
 def test_standouts_are_top_games_of_45_minutes_best_first():
     """Owner 2026-11-27 (Past 3 weeks, option A): who stood out in each played game -- a Top
     game (club Overall better than 80% of games at his position), 45+ minutes."""

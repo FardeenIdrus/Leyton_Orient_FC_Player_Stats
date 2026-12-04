@@ -173,7 +173,7 @@ def build(win: str, user: WebUser, now: pd.Timestamp | None = None) -> dict:
                                     "d": None if pd.isna(by_sid[s]["submitted_at"]) else str(pd.Timestamp(by_sid[s]["submitted_at"]).date())}
                                    for s in sids]
         out_players[pid]["ns"] = False      # a report may be about him: not "Not seen yet"
-    stand = {}
+    stand, scores = {}, {}
     if win == "past":
         ids = [int(g["key"][2:]) for g in games if g["key"].startswith("m:")]
         if ids:
@@ -181,10 +181,12 @@ def build(win: str, user: WebUser, now: pd.Timestamp | None = None) -> dict:
             club = pd.read_sql(text(f"SELECT match_id, player_id, minutes, overall_pct FROM player_match_club "
                                     f"WHERE match_id IN ({','.join(str(i) for i in ids)})"), _engine())
             stand = fx.standouts(club)
+            scores = fx.game_scores(club)
     people = _people()
     names_by_id = {u["id"]: u["name"] for u in people}
     watches = st.watch_lists(_engine())
     can_assign = auth.can(user.role, "assign_scouts")
+    rep_days = fx.reports_by_day(reports) if win == "past" else {}      # once, not once per game (speed)
     for g in games:
         a = assigned.get(g["key"]) or {}
         g["assigned"] = a.get("user_id")                       # "Assigned to me"
@@ -192,9 +194,13 @@ def build(win: str, user: WebUser, now: pd.Timestamp | None = None) -> dict:
         g["watch"] = [str(p) for p in watches.get(g["key"], [])]
         g["region"] = [squads.get(g[k], {}).get("region") for k in ("hs", "as")]
         if win == "past":
-            g["reports"] = fx.reports_at(reports, g["at"], g["home"], g["away"])
+            g["reports"] = fx.reports_at(rep_days, g["at"], g["home"], g["away"])
             g["covered"] = fx.covered_by(g["reports"])
             g["stand"] = stand.get(int(g["key"][2:]), []) if g["key"].startswith("m:") else []
+            # how each reported player did in this game (any score, 45+ min), for By scout
+            mid = int(g["key"][2:]) if g["key"].startswith("m:") else None
+            g["gp"] = {str(r["pid"]): scores[(mid, r["pid"])] for r in g["reports"]
+                       if mid is not None and r["pid"] is not None and (mid, r["pid"]) in scores}
     if not can_assign:                                   # D3: a scout sees only his own games
         games = scout_view(games, user)
     return {"window": win, "now": now.isoformat(), "season": season, "games": games, "players": {str(k): v for k, v in out_players.items()},

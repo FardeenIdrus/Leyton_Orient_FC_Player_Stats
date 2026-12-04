@@ -134,8 +134,8 @@ def test_wording_says_what_top_and_matching_mean_and_excel_follows_filters():
     import lofc.web
     root = Path(lofc.web.__file__).parent
     html = (root / "templates" / "fixtures.html").read_text()
-    assert "3+ of last 5 games in the top 20%" in html and "6+ of last 10 games in the top 20%" in html
-    assert "Show only games with at least" in html and "2 matching players" in html
+    assert "Top 20% in 3+ of last 5" in html and "Top 20% in 6+ of last 10" in html
+    assert "Games with at least" in html and "2 matching players" in html
     assert "Matching players per game" not in html and "Top in 3+ of last 5" not in html
     js = (root / "static" / "js" / "fixtures.js").read_text()
     assert "Top 20% in ${p.t5} of last 5 games" in js
@@ -185,7 +185,8 @@ def test_labels_say_why_never_scouted_possible_report_and_minutes():
     js = (Path(lofc.web.__file__).parent / "static" / "js" / "fixtures.js").read_text()
     assert "'Never scouted, rated 3.5+'" in js and "'Possible scout report, not linked'" in js
     assert "`U23, minutes ${p.br.before} → ${p.br.after}`" in js and "`Minutes up: ${p.br.before} → ${p.br.after}`" in js
-    assert 'value="up"' in (Path(lofc.web.__file__).parent / "templates" / "fixtures.html").read_text()
+    html = (Path(lofc.web.__file__).parent / "templates" / "fixtures.html").read_text()
+    assert 'value="up"' in html and "Minutes up (any age)" in html
 
 
 def test_days_filter_in_every_window():
@@ -206,20 +207,21 @@ def test_one_choice_filters_can_be_cleared_and_scouts_filter_and_by_scout():
     root = Path(lofc.web.__file__).parent
     html = (root / "templates" / "fixtures.html").read_text()
     assert 'type="radio"' not in html and html.count("data-one") == 3
-    assert "Show only games with at least" in html and "1 matching player" not in html
+    assert "Games with at least" in html and "1 matching player" not in html
     assert 'id="fx-scout-list" data-ms="scout"' in html and 'data-b="scout"' in html
     js = (root / "static" / "js" / "fixtures.js").read_text()
     assert "function drawScouts" in js and "Not assigned" in js
 
 
 def test_past_games_show_who_covered_them_and_who_stood_out():
-    """Owner 2026-11-27 (option A): a played game shows who covered it, its scout reports, the
-    players with a Top game, and "Missed" for a key player with a Top game and no report."""
+    """Owner 2026-11-27 (option A): a played game shows who covered it, its scout reports and the
+    players with a Top game. Owner 2026-12-04: no "Missed"; a standout with no report says "Never scouted"."""
     from pathlib import Path
     import lofc.web
     js = (Path(lofc.web.__file__).parent / "static" / "js" / "fixtures.js").read_text()
-    assert "Covered by " in js and "Not covered" in js and "Missed: on our radar, no report" in js
-    assert "<b>Missed</b> = a standout on our radar" in js and 'id="fx-key"' in (Path(lofc.web.__file__).parent / "templates" / "fixtures.html").read_text()
+    assert "Covered by " in js and "Not covered" in js and "never scouted</span>" in js
+    assert "<b>Standout</b> = a Top game here (better than 80% of games at his position)." in js
+    assert 'id="fx-key"' in (Path(lofc.web.__file__).parent / "templates" / "fixtures.html").read_text()
     assert "Top game: ${p.gamePct}%" in js and "function pastBody" in js
 
 
@@ -309,3 +311,46 @@ def test_the_page_has_scout_plan_tab_watch_ticks_downloads_and_any_assigned():
     assert "tab: tab === 'all' ? '' : tab" in js                        # the tab is remembered
     css = (root / "static" / "css" / "fixtures.css").read_text()
     assert "table-layout:fixed" in css and "font-size:17px" in css         # aligned columns; ~15% larger
+
+
+def test_no_missed_term_never_scouted_instead_and_by_scout_shows_who_each_scout_reported():
+    """Owner 2026-12-04: "Missed" is removed -- a standout with no scout report says "Never
+    scouted" (found with the existing Never scouted filter). By scout (past) lists each scout's
+    reports per game with verdicts, and the standouts not reported; every player is listed."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    js = (root / "static" / "js" / "fixtures.js").read_text()
+    html = (root / "templates" / "fixtures.html").read_text()
+    for t in ("Missed", "isMissed", "on our radar"):
+        assert t not in js and t not in html, t
+    assert 'data-g="past"' not in html                                    # no extra filter
+    assert "Players he reported" in js and "Standouts not reported" in js
+    assert "' …'" not in js and "slice(0, 2)" not in js                    # no names cut off
+    css = (root / "static" / "css" / "fixtures.css").read_text()
+    assert ".fx-frow" in css and ".fx-grid" not in css                     # one aligned row per filter group
+
+
+def test_each_window_is_kept_and_any_change_clears_them():
+    """Owner 2026-12-04 (speed B): switching back to a window is instant; a change reloads."""
+    from pathlib import Path
+    import lofc.web
+    js = (Path(lofc.web.__file__).parent / "static" / "js" / "fixtures.js").read_text()
+    assert "const kept = {}" in js and "KEEP_MS" in js
+    assert "await api('/api/fixtures/" not in js and "await api(`/api/fixtures/" not in js   # every write clears
+
+
+def test_by_scout_past_shows_overall_and_this_game_in_aligned_columns():
+    """Owner 2026-12-04: Players he reported and Standouts not reported show the season Overall
+    and this game's score, one player per line, in fixed columns that line up down the page."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    js = (root / "static" / "js" / "fixtures.js").read_text()
+    assert "fx-mg" in js and "'Game', GAME_TIP" in js and "'Overall'" in js and "'Verdict'" in js
+    css = (root / "static" / "css" / "fixtures.css").read_text()
+    for row in (".fx-mg.v{", ".fx-mg.s{"):                                 # fixed number columns
+        assert row in css and "px" in css.split(row)[1].split("}")[0].split("grid-template-columns")[1]
+    assert "Report not linked to a player yet" in js                     # a dash always says why
+    api = (root / "api" / "fixtures.py").read_text()
+    assert 'g["gp"]' in api and "fx.game_scores(" in api

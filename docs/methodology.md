@@ -507,9 +507,11 @@ fixtures only (its game scores would compare clubs of different leagues).
 
 Players in a game are listed in a stated order: watchlist, Sign / Monitor Priority, scouts
 disagree, most reasons to watch, season Overall (no hidden weights). **Past 3 weeks:** a
-**standout** had a Top game there (better than 80% of games at his position, 45+ min);
-**missed** = a standout on our radar (watchlist, Sign / MP, or never scouted 3.5+) with no
-report from that game. The same signals filter the Players page (this season, UK & Irish
+**standout** had a Top game there (better than 80% of games at his position, 45+ min); a
+standout with no scout report at all is marked **Never scouted** (the same rule as the Never
+scouted filter; owner 2026-12-04 removed the earlier "missed" label). By scout lists, per game,
+the players each scout reported (verdict, season Overall, and his "better than %" in that game,
+45+ min) and the standouts nobody reported. The same signals filter the Players page (this season, UK & Irish
 leagues; ranked players keep their season rank).
 
 **Scout plans (owner 2026-11-30, N33).** The head of recruitment assigns a scout to a game (a

@@ -4158,7 +4158,15 @@ def fixtures_views_and_filters(s, w):
         s.page.wait_for_timeout(120)
         tip = s.page.evaluate("() => { const t = document.querySelector('.tip'); return t && !t.hidden ? t.textContent : ''; }")
         s.note("fixtures: filter definition shows at once on hover", None if "200+ minutes" in tip else repr(tip))
-    s.step("fixtures: U23", lambda p: p.locator('[data-g="age"] input[value="23"]').check(timeout=3000))
+    # owner 2026-12-04: one row per group, labels in one left column, options on one line
+    geo = s.page.evaluate("""() => [...document.querySelectorAll('#fx-more .fx-frow')].filter(r => r.offsetParent).map(r => {
+        const l = r.querySelector('.fx-lbl').getBoundingClientRect(), ch = [...r.querySelectorAll('.fx-chips label')].map(x => x.getBoundingClientRect().top);
+        return [Math.round(l.left), ch.length ? Math.round(Math.max(...ch) - Math.min(...ch)) : 0, r.querySelector('.fx-lbl').textContent]; })""")
+    s.note("fixtures: More filters labels in one column", None if geo and len({g[0] for g in geo}) == 1 else str(geo))
+    if w >= 1280:
+        s.note("fixtures: More filters options on one line", None if all(g[1] <= 4 for g in geo) else str([g for g in geo if g[1] > 4]))
+    s.shot("fixtures_more_filters", w)
+    s.step("fixtures: U23", lambda p: p.locator('[data-g="age"] label:has(input[value="23"])').click(timeout=3000))
     s.note("fixtures: filter count shown", None if "(1 on)" in s.page.inner_text("#fx-more-n") else s.page.inner_text("#fx-more-n"))
     if s.page.locator("#fx-clear").count():
         s.step("fixtures: Clear filters", lambda p: p.locator("#fx-clear").click(timeout=3000))
@@ -4193,11 +4201,16 @@ def fixtures_views_and_filters(s, w):
             s.step("fixtures: Clear filters", lambda p: p.locator("#fx-clear").click(timeout=3000))
         s.note("fixtures: Clear resets Regions", None if s.page.inner_text("#fx-region-btn") == "All regions" else s.page.inner_text("#fx-region-btn"))
     # owner 2026-11-27: a one-choice filter can be cleared by clicking it again
-    s.step("fixtures: tick 2 matching players", lambda p: p.locator('[data-g="least"] input[value="2"]').check(timeout=3000))
-    s.step("fixtures: untick 2 matching players", lambda p: p.locator('[data-g="least"] input[value="2"]').uncheck(timeout=3000))
+    s.step("fixtures: tick 2 matching players", lambda p: p.locator('[data-g="least"] label:has(input[value="2"])').click(timeout=3000))
+    s.step("fixtures: untick 2 matching players", lambda p: p.locator('[data-g="least"] label:has(input[value="2"])').click(timeout=3000))
     s.note("fixtures: 'at least' can be cleared", None if not s.page.locator('[data-g="least"] input:checked').count() else "still ticked")
     s.step("fixtures: By scout", lambda p: p.locator('#fx-by [data-b="scout"]').click(timeout=3000))
     s.note("fixtures: By scout groups games by scout", None if s.page.locator("#fx-list .fx-scout-h").count() else "no scout groups")
+    one = s.page.evaluate("""() => [...document.querySelectorAll('#fx-list td.fx-sg')].filter(t => { const b = t.querySelector('b');
+        return b && t.scrollWidth > t.clientWidth + 1; }).map(t => t.textContent).slice(0, 3)""")
+    s.note("fixtures: By scout game names fit on one line", None if not one else str(one))
+    s.note("fixtures: By scout lists every player (no …)", None if "…" not in s.page.inner_text("#fx-list") else "an ellipsis in the list")
+    s.shot("fixtures_by_scout", w, full=True)
     s.step("fixtures: By player", lambda p: p.locator('#fx-by [data-b="player"]').click(timeout=3000))
     heads = s.page.locator("#fx-list table.fx-ps th").all_inner_texts()
     s.note("fixtures: By player lists each player's next game", None if "Next game" in heads else str(heads))
@@ -4213,7 +4226,7 @@ def fixtures_remembers(s, w):
     _fx_ready(s)
     s.step("fixtures: In form view", lambda p: p.locator('#fx-views [data-v="form"]').click(timeout=3000))
     s.step("fixtures: More filters", lambda p: p.locator("#fx-more summary").click(timeout=3000))
-    s.step("fixtures: U23", lambda p: p.locator('[data-g="age"] input[value="23"]').check(timeout=3000))
+    s.step("fixtures: U23", lambda p: p.locator('[data-g="age"] label:has(input[value="23"])').click(timeout=3000))
     s.step("fixtures: open Regions", lambda p: p.locator("#fx-region-btn").click(timeout=3000))
     s.step("fixtures: tick Scotland", lambda p: p.locator('#fx-region-list input[value="Scotland"]').check(timeout=3000))
     s.page.keyboard.press("Escape")
@@ -4267,7 +4280,9 @@ def fixtures_player_link_and_past(s, w):
     _fx_ready(s)
     s.note("fixtures: past games listed", None if s.page.locator("#fx-list .fx-row").count() else "none")
     s.note("fixtures: past has no views", None if s.page.locator("#fx-views").is_hidden() else "views shown")
-    s.note("fixtures: past explains Standout and Missed", None if "Missed = a standout on our radar" in s.page.inner_text("#fx-key") else "no key line")
+    key = s.page.inner_text("#fx-key")
+    s.note("fixtures: past explains Standout, no Missed", None if key.startswith("Standout = a Top game") and "Missed" not in key else key)
+    s.note("fixtures: no Missed anywhere (owner 2026-12-04)", None if "Missed" not in s.page.inner_text("#fx-list") else "Missed shown")
     # owner 2026-11-27 (option A): each played game says who covered it and who stood out
     cov = s.page.locator("#fx-list .fx-row .fx-who").all_inner_texts()
     s.note("fixtures: past games say who covered them", None if cov and all(t.startswith(("Covered by", "Assigned:", "Not covered")) for t in cov) else str(cov[:3]))
@@ -4277,6 +4292,30 @@ def fixtures_player_link_and_past(s, w):
         subs = s.page.locator("tr.fx-open .fx-sub").all_inner_texts()
         s.note("fixtures: a past game shows reports and standouts", None if len(subs) == 2 and subs[1].startswith("Standouts") else str(subs))
     s.shot("fixtures_past", w, full=True)
+    # owner 2026-12-04: By scout (past) -- each scout's reports and the standouts not reported
+    s.step("fixtures: past By scout", lambda p: p.locator('#fx-by [data-b="scout"]').click(timeout=3000))
+    heads = [t.split("\n")[0].strip() for t in s.page.locator("#fx-list table.fx-bys").first.locator("thead > tr > th").all_inner_texts()] if s.page.locator("#fx-list table.fx-bys").count() else []
+    s.note("fixtures: past By scout columns", None if heads in (["Game", "Players he reported", "Standouts not reported"],
+                                                              ["Game", "Standouts (Top games)"]) else str(heads))
+    nc = s.page.evaluate("""() => { const h = [...document.querySelectorAll('#fx-list .fx-scout-h')].find(x => x.textContent.startsWith('Not covered'));
+        return h ? [...h.nextElementSibling.querySelectorAll('thead > tr > th')].map(t => (t.querySelector('span') || t).textContent) : null; }""")
+    # owner 2026-12-04: Overall and This game line up down the page (fixed columns)
+    xs = s.page.evaluate("""() => { const t = document.querySelector('#fx-list table.fx-bys'); if (!t) return [];
+        return [...new Set([...t.querySelectorAll('td .fx-mg.s .num:last-child')].map(e => Math.round(e.getBoundingClientRect().right)))]; }""")
+    s.note("fixtures: By scout numbers line up", None if len(xs) <= 1 else str(xs))
+    s.note("fixtures: Not covered shows standouts only", None if nc in (None, ["Game", "Standouts (Top games)"]) else str(nc))
+    s.note("fixtures: By scout names never cut", None if "…" not in s.page.inner_text("#fx-list") else "an ellipsis in the list")
+    s.shot("fixtures_past_by_scout", w, full=True)
+    s.step("fixtures: back to By game", lambda p: p.locator('#fx-by [data-b="game"]').click(timeout=3000))
+    # owner 2026-12-04 (speed B): going back to a window already opened makes no new request
+    reqs = []
+    s.page.on("request", lambda r: reqs.append(r.url) if "/api/fixtures?" in r.url else None)
+    s.step("fixtures: back to Next 7 days", lambda p: p.locator('#fx-win [data-w="7"]').click(timeout=3000))
+    _fx_ready(s)
+    s.step("fixtures: Past 3 weeks again", lambda p: p.locator('#fx-win [data-w="past"]').click(timeout=3000))
+    _fx_ready(s)
+    s.note("fixtures: windows kept, no reload on switching back", None if not reqs else str(reqs))
+    s.step("fixtures: back to Next 7 days", lambda p: p.locator('#fx-win [data-w="7"]').click(timeout=3000))
 
 
 def fixtures_scout_plan(s, w):

@@ -262,22 +262,47 @@ def attach(P: dict, reports: pd.DataFrame, watch: dict) -> dict:
     return out
 
 
-def reports_at(reports: pd.DataFrame, at, home: str, away: str) -> list:
-    """The scout reports filed at one played game: same date (a day either side, for a late
-    kick-off entered as the next day) and both clubs."""
+def reports_by_day(reports: pd.DataFrame) -> dict:
+    """The scout reports grouped by fixture day, converted once (owner 2026-12-04, speed: Past 3
+    weeks converted every report once per game). Reports with no fixture date are left out, as
+    `reports_at` never matches them."""
+    out: dict = {}
     if reports is None or reports.empty:
+        return out
+    for x in reports.to_dict("records"):
+        fd = x.get("fixture_date")
+        if fd is None or pd.isna(fd):
+            continue
+        out.setdefault(pd.Timestamp(fd).normalize(), []).append(x)
+    return out
+
+
+def reports_at(reports, at, home: str, away: str) -> list:
+    """The scout reports filed at one played game: same date (a day either side, for a late
+    kick-off entered as the next day) and both clubs. `reports` is the reports table or, faster
+    for many games, `reports_by_day(reports)`."""
+    by_day = reports if isinstance(reports, dict) else reports_by_day(reports)
+    if not by_day:
         return []
     day = pd.Timestamp(at).normalize()
     out = []
-    for x in reports.to_dict("records"):
-        fd = x.get("fixture_date")
-        if fd is None or pd.isna(fd) or abs((pd.Timestamp(fd).normalize() - day).days) > 1:
-            continue
-        if same_team(x.get("home_team"), home) and same_team(x.get("away_team"), away):
-            pid = x.get("player_id")
-            out.append({"p": x.get("player_name"), "v": x.get("verdict"), "s": x.get("scout"),
-                        "pid": None if pid is None or pd.isna(pid) else int(pid)})
+    for d in (day - pd.Timedelta(days=1), day, day + pd.Timedelta(days=1)):
+        for x in by_day.get(d, []):
+            if same_team(x.get("home_team"), home) and same_team(x.get("away_team"), away):
+                pid = x.get("player_id")
+                out.append({"p": x.get("player_name"), "v": x.get("verdict"), "s": x.get("scout"),
+                            "pid": None if pid is None or pd.isna(pid) else int(pid)})
     return out
+
+
+def game_scores(club: pd.DataFrame) -> dict:
+    """(match, player) -> his club Overall per game as "better than %" at his position, for
+    games of 45+ minutes (owner 2026-12-04: how a reported player did in the game the scout saw)."""
+    if club is None or club.empty:
+        return {}
+    c = club.dropna(subset=["player_id", "overall_pct"])
+    c = c[pd.to_numeric(c["minutes"], errors="coerce").fillna(0) >= 45]
+    return {(int(m), int(p)): int(round(v)) for m, p, v in zip(c["match_id"], c["player_id"], c["overall_pct"])}
 
 
 def standouts(club: pd.DataFrame) -> dict:
