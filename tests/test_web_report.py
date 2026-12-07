@@ -306,7 +306,7 @@ def test_form_says_when_injuries_were_last_scraped(fake, monkeypatch):
     import datetime as dt
     monkeypatch.setattr(report_api, "_injuries_scraped_on", lambda: dt.date(2026, 8, 24))
     j = _client().get(KEY).json()
-    assert j["form"]["avail_as_of"] == "Transfermarkt injuries last updated 24 Aug 2026"
+    assert j["form"]["avail_as_of"] == "Injuries from Transfermarkt, 24 Aug 2026."     # no figure (7j wording)
     monkeypatch.setattr(report_api, "_injuries_scraped_on", lambda: None)
     assert _client().get(KEY).json()["form"]["avail_as_of"] is None
 
@@ -320,3 +320,18 @@ def test_availability_percent_replaces_the_injury_table_in_the_js():
     assert "f-avpct" in page and "rp-avtab" not in page and "addAvailRow" not in page
     rules = (js / "report_draft.js").read_text()
     assert "d.avpct" in rules
+
+
+def test_report_form_says_how_our_availability_is_worked_out():
+    """Owner 2026-12-07: the line beside the Availability (%) box says what our figure is, so the
+    writer can trust it or change it."""
+    import datetime as dt
+    from types import SimpleNamespace as NS
+    from lofc.web.api import report as R
+    d = dt.date(2026, 12, 7)
+    got = R.avail_line(NS(availability=0.94, matches_missed=4, club_games=66), 319, d)
+    assert got == ("Our figure: missed 4 of his club's 66 league games injured (25/26 + 26/27). "
+                   "Injuries from Transfermarkt, 7 Dec 2026. Change it if you know better.")
+    assert R.avail_line(NS(availability=None, matches_missed=0, club_games=None), 319, d) == \
+        "Injuries from Transfermarkt, 7 Dec 2026."
+    assert R.avail_line(NS(availability=None, matches_missed=0, club_games=None), 319, None) is None

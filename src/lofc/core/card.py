@@ -543,27 +543,30 @@ def availability_label(window) -> str:
     return "Available, " + " + ".join(window)
 
 
-def availability_line(ev) -> str | None:
-    """The one line the figure needs, or None when the figure and its labels say it all."""
+def availability_line(a, window=None) -> str | None:
+    """The one line the figure needs, or None when the figure and its labels say it all. With no
+    injury record (owner 2026-12-07): his minutes and his club's games, never 100%; the
+    2,000-minute rule only says "no long absence" or "not known"."""
     from lofc.model.medical import AvailabilityStatus
-    if ev.status is AvailabilityStatus.UNKNOWN:
-        return ("Not known: no injury record, and his minutes do not confirm it — a data gap, "
-                "not a clean record.")
-    if ev.status is AvailabilityStatus.CONFIRMED_BY_MINUTES:
-        return "Available: no injury record, and his minutes rule out a long absence."
-    if ev.value is None:
-        return "Injury record present; availability is not scored for this competition."
-    return None
+    if a.status is AvailabilityStatus.MEASURED:
+        if a.value is None:
+            return "Injury record present; his club's games are not known for this window."
+        # how the figure is worked out, so the reader can trust or overrule it (owner 2026-12-07)
+        return f"Games missed injured ÷ his club's league games, {' + '.join(window)}" if window else None
+    tail = "no long absence" if a.status is AvailabilityStatus.CONFIRMED_BY_MINUTES else "not known"
+    if a.minutes is None:
+        return f"No injury record · {tail}"
+    # not "of N x 90 possible": Impect's minutes include stoppage time and can exceed it
+    played = (f"{a.minutes:,} min in his club's {a.season_games} games" if a.season_games
+              else f"{a.minutes:,} min")
+    return f"No injury record · {played} · {tail}"
 
 
-def coverage_line(figures) -> str:
-    """`store.injuries.COVERAGE[competition]` in one line."""
-    if figures is None:
-        return "No injury coverage figure for this league: an empty record says nothing."
-    line = f"League injury coverage: {figures['with_record']:.0%} of players have a record"
-    if figures.get("knowable") is not None:
-        line += f" · availability knowable for about {figures['knowable']:.0%}"
-    return line
+def missed_tile(a, has_record: bool) -> str:
+    """'4 of 66': club games missed through injury of his club's games in the window."""
+    if not has_record or a.games is None:
+        return DASH
+    return f"{a.missed} of {a.games}"
 
 
 def trajectory_view(rows: pd.DataFrame, role: str) -> pd.DataFrame:
@@ -853,14 +856,32 @@ def _scout_reports_block(engine, player_id: int) -> dict:
             "empty": None if len(reports) else "No scout reports for this player."}
 
 
-def availability_evidence(injuries, cid: int, sid: int, minutes):
-    """(matches missed, evidence) for the season's window: the card's availability figure is
-    `evidence.value`. Shared with the Physical page's squad workbook."""
-    from lofc.model.medical import (AVAILABILITY_SEASONS, availability_with_evidence,
-                                    games_missed_in_window)
-    missed = games_missed_in_window(injuries, sid)
-    return missed, availability_with_evidence(injuries, missed, cid, minutes,
-                                              seasons=AVAILABILITY_SEASONS, minutes_seasons=1)
+def club_games_for(engine, pid: int, sid: int) -> dict:
+    """{season: league games his club played} over the availability window (owner 2026-12-07):
+    his club = most minutes that season; the live season counts the games played so far."""
+    from sqlalchemy import bindparam, text
+    from lofc.config import settings
+    from lofc.model.medical import AVAILABILITY_SEASONS, club_games
+    seasons = list(range(sid - AVAILABILITY_SEASONS + 1, sid + 1))
+    live = int(settings.live_season_id)
+    sm = pd.read_sql(text("SELECT season_id, impect_squad_id, competition_id, minutes FROM impect_squad_minutes "
+                          "WHERE player_id = :p AND season_id IN :s").bindparams(bindparam("s", expanding=True)),
+                     engine, params={"p": int(pid), "s": seasons})
+    matches = pd.DataFrame(columns=["season_id", "competition_id", "available", "home_squad_id", "away_squad_id"])
+    cur = sm[sm["season_id"] == live]
+    if live in seasons and not cur.empty:
+        comp = int(cur.sort_values("minutes", ascending=False).iloc[0]["competition_id"])
+        matches = pd.read_sql(text("SELECT season_id, competition_id, available, home_squad_id, away_squad_id "
+                                   "FROM impect_matches WHERE season_id = :s AND competition_id = :c"),
+                              engine, params={"s": live, "c": comp})
+    return club_games(sm, matches, seasons, live)
+
+
+def availability_evidence(engine, injuries, pid: int, sid: int, minutes):
+    """The card's availability over his club's games (model.medical.club_availability). Shared
+    with the Physical page's squad workbook and the Report page."""
+    from lofc.model.medical import club_availability
+    return club_availability(injuries, club_games_for(engine, pid, sid), current=sid, minutes=minutes)
 
 
 def availability_value(engine, pid: int, cid: int, sid: int, minutes) -> float | None:
@@ -869,7 +890,7 @@ def availability_value(engine, pid: int, cid: int, sid: int, minutes) -> float |
     if evidence.resolve_window(sid) is None:
         return None
     minutes = int(minutes) if minutes is not None and pd.notna(minutes) else None   # as the card
-    return availability_evidence(evidence.load_for_player(engine, pid), cid, sid, minutes)[1].value
+    return availability_evidence(engine, evidence.load_for_player(engine, pid), pid, sid, minutes).value
 
 
 def _availability_block(engine, row) -> dict:
@@ -879,24 +900,23 @@ def _availability_block(engine, row) -> dict:
     injuries = evidence.load_for_player(engine, pid)
     window = evidence.resolve_window(sid)
     out: dict = {"window": list(window) if window else None, "warning": None, "tiles": None,
-                 "caption": None, "coverage": None, "empty": None, "single": None,
+                 "caption": None, "empty": None, "single": None,
                  "in_window": None, "earlier": None, "footnote": None, "n_spells": len(injuries)}
     if window is None:
         # This season is not yet in the season-label map (a maintenance gap): degrade, no
         # figure, no crash, and still show whatever injury history exists.
         out["warning"] = "**No availability window for this season yet**: injury record only."
     else:
-        missed, ev = availability_evidence(injuries, cid, sid, minutes)
+        ev = availability_evidence(engine, injuries, pid, sid, minutes)
         out["tiles"] = [
             {"label": availability_label(window),
              "value": DASH if ev.value is None else f"{ev.value:.0%}"},
-            # injury only: a fit player who was not selected is not counted
-            {"label": "Matches missed (injury)", "value": missed if not injuries.empty else DASH},
+            # injury only: a fit player who was not selected is not counted; "4 of 66" = of
+            # his club's league games in the window (owner 2026-12-07)
+            {"label": "Club games missed (injury)", "value": missed_tile(ev, not injuries.empty)},
             # `is not None`, not truthiness: zero minutes must read "0", not "—".
             {"label": "Minutes played", "value": f"{minutes:,}" if minutes is not None else DASH}]
-        from lofc.store.injuries import COVERAGE
-        out["caption"] = availability_line(ev)
-        out["coverage"] = coverage_line(COVERAGE.get(cid))
+        out["caption"] = availability_line(ev, window)
     if injuries.empty:
         out["empty"] = ("No injury spells on record: absence of evidence, not evidence of "
                         "fitness.")

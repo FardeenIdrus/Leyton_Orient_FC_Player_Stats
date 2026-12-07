@@ -79,7 +79,8 @@ def block(games: pd.DataFrame, league_names: dict) -> dict | None:
     who = f"every {positions.pop()} game" if len(positions) == 1 else "every game at the position he played"
     return {"games": rows, "counts": counts, "labels": LABELS, "has_club": has_club,
             "pool": f"Each game vs {who} ({MIN_MINUTES}+ min), {league} this season",
-            "note": "Match totals, as in Impect (not scaled to 90)."}
+            # Owner 2026-12-07 (7d): Impect's site pools positions its own way (e.g. AM + wingers)
+            "note": "Match totals (not scaled to 90). Impect's site groups positions differently, so its % can differ."}
 
 
 def last_five(games: pd.DataFrame, score: str = "impect") -> list:

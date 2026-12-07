@@ -28,8 +28,6 @@ import pandas as pd
 from sqlalchemy import select, text
 
 from lofc.model import scout_scores
-from lofc.model.medical import (AVAILABILITY_SEASONS, availability_with_evidence,
-                                games_missed_in_window)
 from lofc.config import settings
 from lofc.dashboard.seasons import age_reference_date
 from lofc.model.scorecard import metric_percentiles, rank_in_pool
@@ -194,6 +192,10 @@ class ReportData:
     # 2026-11-16): the page then falls back to peer_count, as it always did.
     pool_scope: str = "position"
     pool_size: int | None = None
+    # Availability over his club's games (owner 2026-12-07): the club's league games in the
+    # window (None = not known), and the one line shown when there is no percentage.
+    club_games: int | None = None
+    availability_note: str | None = None
 
 
 def comparison_line(season_label: str, league: str, position: str, n: int, scope) -> str:
@@ -433,13 +435,17 @@ def build(engine, player_id: int, competition_id: int, season_id: int, *,
     style = _style_row(season.style_labels, player_id, competition_id, position)
 
     # --- availability -----------------------------------------------------------------
+    # the player page's figure, from the same function (core.card.availability_evidence):
+    # games missed over his club's league games in the window (owner 2026-12-07)
     spells = store_injuries.load_for_player(engine, player_id)
     minutes = float(row["minutes"]) if pd.notna(row["minutes"]) else None
-    missed = games_missed_in_window(spells, season_id) if not spells.empty else 0
+    missed, club_games_n, availability_note = 0, None, None
     try:
-        ev = availability_with_evidence(spells, missed, competition_id, minutes,
-                                        seasons=AVAILABILITY_SEASONS, minutes_seasons=1)
+        from lofc.core import card as _card
+        ev = _card.availability_evidence(engine, spells, player_id, season_id,
+                                         int(minutes) if minutes is not None else None)
         availability, availability_status = ev.value, ev.status.value
+        missed, club_games_n, availability_note = ev.missed, ev.games, _card.availability_line(ev)
     except Exception:
         availability, availability_status = None, "unknown"
 
@@ -538,6 +544,8 @@ def build(engine, player_id: int, competition_id: int, season_id: int, *,
         availability=availability,
         availability_status=availability_status,
         matches_missed=missed,
+        club_games=club_games_n,
+        availability_note=availability_note,
         injuries=spells.to_dict("records") if not spells.empty else [],
         narrative=narrative,
         stamp=stamp,

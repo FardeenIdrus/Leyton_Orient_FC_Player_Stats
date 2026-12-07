@@ -228,11 +228,13 @@ def _physical(d: D.ReportData, vs: str, withheld: bool = False) -> dict:
 
 def _availability(d: D.ReportData) -> dict:
     # `pct` pre-fills the writer's Availability (%) box (N53, owner 2026-12-07)
+    # owner 2026-12-07: "3 of 66 club games" (his club's league games in the window)
     if d.availability is not None:
+        missed = (f"{d.matches_missed} of {d.club_games} club games" if d.club_games
+                  else f"{d.matches_missed} matches")
         return {"figure": f"{d.availability * 100:.0f}%", "pct": int(f"{d.availability * 100:.0f}"),
-                "note": f"{d.matches_missed} matches missed through injury, last two seasons."}
-    return {"figure": "Not known", "pct": None,
-            "note": "No injury record; minutes do not confirm availability either way."}
+                "note": f"{missed} missed through injury, last two seasons."}
+    return {"figure": "Not known", "pct": None, "note": d.availability_note or "No injury record · not known"}
 
 
 def view(d: D.ReportData, ids: dict | None = None) -> dict:

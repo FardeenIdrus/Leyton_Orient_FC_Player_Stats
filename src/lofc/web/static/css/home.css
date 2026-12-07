@@ -34,7 +34,7 @@
 .hm-week{display:grid;grid-template-columns:repeat(var(--hm-cols,7),minmax(0,1fr));background:var(--hm-wine2)}
 .hm-dcol{font:inherit;border:0;background:transparent;color:#fff;text-align:left;padding:12px 12px 14px;border-right:1px solid rgba(255,255,255,.12);border-top:1px solid rgba(255,255,255,.12);min-height:140px;display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
 .hm-dcol:hover:not(:disabled){background:rgba(255,255,255,.06)}
-.hm-dcol[aria-pressed=true]{background:#fff;color:var(--ink)}
+.hm-dcol[aria-pressed=true],.hm-dcol[aria-pressed=true]:hover{background:#fff;color:var(--ink)}
 .hm-dcol[aria-pressed=true] .hm-dn{color:var(--red)}
 .hm-dcol:disabled{cursor:default}
 .hm-dcol.none .hm-dn{opacity:.4}
@@ -98,12 +98,29 @@ a.hm-pp:hover{border-color:var(--ink)}
 .hm-sh>.btn{margin-left:auto}
 .hm-day{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;font-size:15px;padding:16px 0 6px;border-bottom:2px solid var(--ink);margin-top:6px}
 .hm-day:first-of-type{margin-top:0;padding-top:0}.hm-day span:last-child{color:var(--muted);font-weight:500;font-size:14px}
+/* one day of the previous week (7f) */
+.hm-dayback{grid-column:1/-1;display:flex;gap:12px;align-items:center;font-size:14px;color:var(--hm-rose)}
+.hm-dayback button{font:inherit;font-weight:600;background:#fff;color:var(--hm-wine);border:0;border-radius:7px;padding:6px 12px;cursor:pointer;min-height:32px}
+.hm-days{padding-bottom:0}
+.hm-gb{border-top:1px solid var(--line);padding:16px 24px 18px}
+.hm-gb .hm-match{font-size:26px}
+.hm-ink{color:var(--ink);font-weight:600}
+.hm-gb .hm-tab{table-layout:fixed;margin-top:6px}
+/* the same widths in every game, so the columns line up from game to game (owner 2026-12-07) */
+.hm-gbcols .c-pl{width:26%}.hm-gbcols .c-pos{width:15%}.hm-gbcols .c-v{width:18%}.hm-gbcols .c-g{width:8%}
+.hm-gbcols .c-so{width:11%}.hm-gbcols .c-go{width:11%}.hm-gbcols .c-act{width:11%}
+.hm-gb .hm-tab td{overflow-wrap:anywhere}.hm-gb .hm-tab td:first-child,.hm-gb .hm-tab th:first-child{padding-left:0}
+.hm-gb .hm-act{text-align:right;white-space:nowrap}
+.hm-also{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;background:var(--hm-hi-soft);border-radius:8px}
+.hm-alsol{font-size:13.5px;font-weight:600;color:#1E5A37;margin-right:4px}
+.hm-also .hm-pp{background:#fff}.hm-topsm{font:700 17px/1 var(--hm-disp);color:var(--v-sign);margin-left:6px}
 /* players by position */
 .hm-tab{width:100%;border-collapse:collapse}
 .hm-tab th{font-size:13px;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 .hm-tab td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:15px}
 .hm-tab td a{color:var(--ink);text-decoration:none}.hm-tab td a:hover{text-decoration:underline}
 .hm-tab .num{text-align:right}
+.hm-tab .sc{padding-left:28px}
 .hm-tab tr.grp td{background:var(--soft);font:700 17px/1.2 var(--hm-disp);padding:7px 10px}
 /* standouts */
 .hm-sl{list-style:none;margin:0 24px;padding:0;columns:2 420px;column-gap:34px;counter-reset:hm}
@@ -125,6 +142,8 @@ a.hm-pp:hover{border-color:var(--ink)}
   #v-home{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .hm-mast,.hm-week,.hm-legend,.hm-shirt{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .hm-legend{display:none}
+  /* the PDF is for the board: it stops at Players reported (owner 2026-12-07) */
+  .hm-noprint{display:none!important}
   .hm-card,.hm-mast{break-inside:avoid-page}
   .hm-card{border:1px solid var(--line)}
   .hm-sheet li,.hm-fx>li,.hm-tab tr,.hm-sl li{break-inside:avoid}

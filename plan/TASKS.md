@@ -10,8 +10,21 @@ new features.
 
 ## Now
 
-**BATCH 2026-12-07 — the fixed order (owner: nothing new joins until this is committed; new ideas are logged below as "after the batch").**
-Nothing from 2026-12-04 (N38, N44-N52, Home v1, Live/Video) is committed or deployed yet either: it all goes in the same commit.
+**OPEN, IN ORDER (updated 2026-12-07 15:00) — the one list; everything else below is detail.**
+
+| # | Task | State |
+|---|---|---|
+| 1 | Server after-deploy rebuild + live checks | DONE 2026-12-07 (IMPECT by position 11–12k players/season; heights 16,452 of 18,742) |
+| 2 | 7: Transfermarkt scrape → Mac load → server load | DONE 2026-12-07 (server: 5,159 injury rows, 1,564 players) |
+| 3 | 7h availability over club games, 7i day-view columns + PDF stops at Players reported | BUILT locally |
+| 4 | 7j "how it is computed" line + 7b league injury line | DONE: owner 2026-12-07 approved both lines; league coverage line removed (7b closed) |
+| 5 | Commit + deploy 7b–7j (code only) | Suite 3,487 passed; harness home/card/report PASS; commands given to owner |
+| 5b | N65 Fixtures past games: scouted games by scout over 7 / 14 / 21 days, what each scout said, Excel of reports | Proposal with owner |
+| 6 | N40 Squads & loans redesign | After 5 |
+| 7 | N59 Transfermarkt scrape, other 16 leagues — also covers the Irish Premier Division gap found 2026-12-07 (only 4 of 10 clubs scraped) | After 6 |
+| 8 | N64 which unused Impect data to add | After 7 |
+
+**BATCH 2026-12-07 — items 1–6 committed (ff3dbaf) and deployed 2026-12-07; 7–7e are the follow-ups.**
 
 | # | Task | Status |
 |---|---|---|
@@ -27,8 +40,17 @@ Nothing from 2026-12-04 (N38, N44-N52, Home v1, Live/Video) is committed or depl
 | 5d | N63 Height from Impect — player list keeps `height` (metres; League Two 625/660); `impect --players-only` re-pulls only the lists; `player_bio` fills `height_cm` where empty (Transfermarkt still overwrites). Local: 2,967 → 5,191 players with a height. **Server today: `impect --players-only` then `model.player_bio`** | DONE |
 | 6 | Full suite PASS 2026-12-07 13:45 (3,474 passed, 4 skipped); harness card + home PASS 1440. Commit + deploy commands given to owner; server after deploy: `build_neutral --write` → `impect --players-only` → `player_bio` → `impect_matches --rescore` | Owner to commit + deploy |
 | 7 | After the scrape (~15:15): local loads (store.squads → model.identity → store.injuries → model.player_bio), write `injuries.meta.json` = scrape day, give the owner server copy commands (the 3 CSVs + meta only, not the bulk files) | Scrape running (N55) |
+| 7b | Injury coverage line ("32% of players have a record · availability knowable for about 58%") is hard-coded from 14 Aug 2026 (`store/injuries.COVERAGE`). Owner 2026-12-07: recompute it from the data after each scrape load | To do (with task 7) |
+| 7c | Home Standouts wording (owner 2026-12-07): "2+ Top games first." → "Players with 2 or more Top games are listed first." | DONE locally (test passes); goes in the next commit |
+| 7d | **Impect tab Top games differ from Impect's platform (checked 2026-12-07, Ethan Ross, Scottish Prem):** per-game values match the API (0.95 = 0.95 Celtic) but (1) Impect pools by the positions chosen on its page: "Offensive Midfield" = AM + LW + RW; ours = Winger (LW+RW) only → Celtic 81% there, 79.5% ours (Top 2 vs 1); (2) Impect's "Absolute" sometimes differs from the API value (St Mirren 0.08 vs −0.05; Hearts 0.87 vs 0.93) — platform-only calculation, undocumented; (3) minutes differ (platform 76 vs API 82.8). Local data also stale (13 of 16 games) | Owner 2026-12-07: option A (keep ours, label it). Impect-tab note "Match totals, as in Impect (not scaled to 90)." → "Match totals (not scaled to 90). Impect's site groups positions differently, so its % can differ." DONE locally (test first); goes in the next commit |
+| 7e | **Home: Players reported + Highlighted labels (owner 2026-12-07, option A):** "Overall" → "Season Overall"; "In the game" → "Game Overall" (tooltip: our Overall in this game, better than X% of his position's games in his league, 20+ min); "Scout · game" → separate "Scout" + "Game" (teams, date below); space left of Scout. MOCKUP: https://claude.ai/artifact/B2ZzgTmygGePKbBRumowc2 (club_docs/design/mockup_home_cols_v1.html) | Owner approved 2026-12-07. BUILT (test first): home.js `GAME_TIP`, Scout + Game columns, colspan 8; home.css `.hm-tab .sc` 28 px; harness home PASS 1280/1440. Goes in the next commit |
+| 7f | **Home: what a clicked day shows (owner 2026-12-07: "think about the value, not patch").** Today a day filters only Games covered, which the day column already lists. Proposal: board title + counts switch to the day; "Saturday, game by game" (each covered game: Live/Video, score, scout, players reported with verdict/grade/Season + Game Overall/Open report, then Top games in that same game by players not on our radar); "Top games elsewhere on Saturday" (uncovered games); Highlighted + Players reported hidden for a day. Upcoming unchanged. MOCKUP: https://claude.ai/artifact/5iFsXmLLFBv6CQb5PvMpXZ (club_docs/design/mockup_home_day_v1.html). Build risk to verify: linking a standout to the scouted game (scout sheet team names vs Impect names; plan: same date + player's club is one of the two teams); score only where Impect has the game | Owner approved 2026-12-07 (week stays the default; day = drill-in). BUILT (test first): core.home `match_of` + `day_stand`, fixtures games carry the score, home.js `dayView`, harness day-view check PASS 1280/1440. Also fixed: the clicked day went faded under the mouse |
+| 7g | Found by today's scrape load: Transfermarkt clubs new this season with no Impect match (Yeovil Town FC → National League; Ballymena United FC → NIFL Premiership); `club_crosswalk --seed` added them (+ Galway United FC). Real-data test passes again | DONE locally; goes in the next commit |
+| 7h | **Availability over his club's games (owner 2026-12-07, replaces 7b's "knowable" debate):** was 1 − games missed ÷ 92 (46 × 2, four English leagues only; too high mid-season; 2,000+ min shown as 100%). Now `model.medical.club_availability` + `core.card.club_games_for`: games missed (Transfermarkt, per season, overlaps once) ÷ his club's league games in the window (completed season = league's games: 46 / 38 / 36; live season = games played so far, `impect_matches`; club = most minutes); unknown seasons left out of both sides; 8 leagues. No record: no %, the line "No injury record · 1,240 min in his club's 13 games · not known / no long absence" (not "of N possible minutes": Impect minutes include stoppage time). Tile "Club games missed (injury)" = "4 of 66". Report page + PDF use the same function | BUILT (test first); harness card + report PASS |
+| 7i | Home (owner 2026-12-07): day view columns line up game to game (fixed widths); "Print or save as PDF" stops at Players reported (Standouts + Top games elsewhere not printed — board / director read it) | BUILT (test first); harness home PASS |
+| 7j | Availability: a short "how it is computed" line on the player page + Report form so the writer can trust or overwrite it | DONE 2026-12-07: player page "Games missed injured ÷ his club's league games, 25/26 + 26/27"; Report form "Our figure: missed 4 of his club's 66 league games injured (25/26 + 26/27). Injuries from Transfermarkt, 7 Dec 2026. Change it if you know better." (no figure: "Injuries from Transfermarkt, 7 Dec 2026."); league coverage line removed |
 
-After the batch, owner to decide: N63 height from Impect (recommended as 5b), N64 other Impect endpoints, N40 Squads & loans redesign, N59 the other 16 leagues.
+After the batch, in this order (owner 2026-12-07): 1. N40 Squads & loans redesign, 2. N59 Transfermarkt scrape for the other 16 leagues, 3. N64 which unused Impect data to add. (N63 height was done in this batch.)
 
 
 **APPROVED 2026-12-04 (owner: "can I leave you to complete these tasks"): build 1-4 + N49 + N50 unattended, one set of commit/deploy commands + one server rebuild at the end. Home design approved as in "Home: Weekly Briefing". N36 closed: keep regions as they are.** Order: 1 N44 + N45 (Scout reports columns, Excel layouts) → 2 N38 (min minutes 45 → 20; data rebuild on the server) → 3 N46 (Impect form columns + filters on Fixtures) → 4 Home = Weekly briefing (N35 + N47 + N48 + Live/Video on assigning; highlighted = one card per player) → 5 N40 Squads & loans → 6 N25 Watchlist "This week" → 7 small fixes N36, N23 → owner decisions N8, N27 → owner jobs N37, N4. Owner first: commit + deploy N43 (deploy.sh lock).
@@ -118,6 +140,7 @@ After the batch, owner to decide: N63 height from Impect (recommended as 5b), N6
 | Assess / Sign-off on the web site ("Currently building"; Streamlit retired) | 2.36 notes; X1 |
 | Squads "On loan only" never shows a 2026/27 composite (S2) | 2.36 notes |
 | Breakout alerts (standout match / sustained form; per-match data, never feeds scoring — P11) | 2.36 notes |
+| Game performances "Scaled to 90" view — owner 2026-12-07: parked. Against: Impect's scaling is undocumented (not minutes-only; ours would differ), 20–30 min cameos give extreme rates, needs its own pool | 7d |
 
 ## Done recently (summary — detail in section 6 and the BUILD_PLAN work log)
 

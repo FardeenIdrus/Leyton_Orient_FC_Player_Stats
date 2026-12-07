@@ -40,7 +40,7 @@ def test_counts_only_games_of_20_minutes():
     assert out["counts"]["impect"] == {"Top": 5, "Average": 4, "Low": 0}
     shown = [(x["scores"]["impect"]["pct"], x["scores"]["impect"]["level"]) for x in out["games"]]
     assert (20, "Average") in shown and (80, "Average") in shown and (81, "Top") in shown
-    assert out["note"] == "Match totals, as in Impect (not scaled to 90)."
+    assert out["note"] == "Match totals (not scaled to 90). Impect's site groups positions differently, so its % can differ."
 
 
 def test_one_line_names_the_pool_of_games():

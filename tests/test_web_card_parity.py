@@ -315,26 +315,26 @@ def test_player_with_reports_has_them_attributed(cards):
 @pytest.mark.parametrize("label,p,c,s", CASES, ids=IDS)
 def test_availability_matches_the_evidence_module(engine, cards, label, p, c, s):
     from lofc.dashboard import evidence
-    from lofc.model.medical import AVAILABILITY_SEASONS, availability_with_evidence, games_missed_in_window
     A = cards[label]["availability"]
     inj = evidence.load_for_player(engine, p)
     assert A["n_spells"] == len(inj)
     window = evidence.resolve_window(s)
     assert A["window"] == (list(window) if window else None)
+    from lofc.core import card as C
     if window:
         row = pd.read_sql("SELECT minutes FROM player_metrics_neutral WHERE player_id=%(p)s AND "
                           "competition_id=%(c)s AND season_id=%(s)s", engine, params={"p": p, "c": c, "s": s})
         minutes = int(row["minutes"][0]) if len(row) and pd.notna(row["minutes"][0]) else None
-        missed = games_missed_in_window(inj, s)
-        ev = availability_with_evidence(inj, missed, c, minutes, seasons=AVAILABILITY_SEASONS, minutes_seasons=1)
+        # owner 2026-12-07: over his club's league games in the window
+        from lofc.model.medical import club_availability
+        ev = club_availability(inj, C.club_games_for(engine, p, s), current=s, minutes=minutes)
         # Text rule (2.36): the same facts in short form -- the window in the figure's label,
         # the status line only when the figure needs one, the league coverage in one line.
-        from lofc.core import card as C
-        from lofc.store.injuries import COVERAGE
-        assert A["caption"] == C.availability_line(ev)
+        assert A["caption"] == C.availability_line(ev, window)
         assert A["tiles"][0]["label"] == C.availability_label(window)
         assert A["tiles"][0]["value"] == ("—" if ev.value is None else f"{ev.value:.0%}")
-        assert A["coverage"] == C.coverage_line(COVERAGE.get(c))
+        assert A["tiles"][1]["value"] == C.missed_tile(ev, len(inj) > 0)
+        assert "coverage" not in A
     if len(inj):
         if window:
             spells = evidence.spell_rows(inj, window)

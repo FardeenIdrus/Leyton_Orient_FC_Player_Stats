@@ -25,7 +25,7 @@ def _fake_build(calls):
                    "seen": False, "rep": [], "lg": 4, "age": 21}}
         g = {"key": "m:1", "at": "2026-12-02T15:00:00", "home": "Bolton", "away": "Wigan", "lg": "League One",
              "hs": 10, "as": 20, "scout": "Joe Austin", "how": "Video", "watch": [], "gp": {"7": 88},
-             "stand": [{"pid": 8, "pct": 93}]}
+             "stand": [{"pid": 8, "pct": 93}], "hg": 2, "ag": 1}
         return {"games": [g], "players": P, "squads": {"20": {"name": "Wigan"}}, "season": 319,
                 "now": "2026-12-04T12:00:00"}
     return build
@@ -64,6 +64,9 @@ def test_staff_get_the_previous_week_and_every_assigned_game(monkeypatch):
     h = r["highlighted"][0]
     assert (h["n"], h["ov"], h["gm"], h["g"]) == ("Jack Fletcher", 3.4, 88, "A")
     assert [(s["n"], s["best"], s["club"]) for s in r["standouts"]] == [("Quiet Star", 93, "Wigan")]
+    # 7f day view: the covered game is linked to its match (score) and its Top games carry the match
+    assert (r["games"][0]["key"], r["games"][0]["sc"]) == ("m:1", "2 : 1")
+    assert [(s["n"], s["key"]) for s in r["day_stand"]] == [("Quiet Star", "m:1")]
     n = c.get("/api/home?view=next&weeks=2").json()
     assert calls[-1] == ("14", True) and n["games"][0]["how"] == "Video"
 
@@ -143,3 +146,64 @@ def test_font_files_are_served_as_fonts():
     """A woff2 sent as application/octet-stream may be refused by a strict browser."""
     r = _client().get("/static/fonts/barlow-condensed/bc-700-latin.woff2")
     assert r.status_code == 200 and r.headers["content-type"] == "font/woff2"
+
+
+def test_standouts_say_plainly_who_is_listed_first():
+    """Owner 2026-12-07: "2+ Top games first." was cryptic."""
+    from pathlib import Path
+    import lofc.web
+    js = (Path(lofc.web.__file__).parent / "static" / "js" / "home.js").read_text()
+    assert "Players with 2 or more Top games are listed first." in js
+    assert "2+ Top games first." not in js
+
+
+def test_reported_players_name_season_and_game_overall_and_the_game():
+    """Owner 2026-12-07 (7e, mockup_home_cols_v1): "In the game" was unclear and sat against the
+    scout's name; the date alone did not say which game."""
+    from pathlib import Path
+    import lofc.web
+    base = Path(lofc.web.__file__).parent
+    js = (base / "static" / "js" / "home.js").read_text()
+    css = (base / "static" / "css" / "home.css").read_text()
+    assert "In the game" not in js and "Scout · game" not in js
+    assert js.count("<span>Season Overall</span>") == 1 and js.count("<span>Game Overall</span>") == 1
+    assert '<th class="num">Season Overall</th>' in js
+    assert "Game Overall</th>" in js and "<th class=\"sc\">Scout</th><th>Game</th>" in js
+    assert "Our Overall in this game: better than X% of his position's games in his league (20+ min)" in js
+    assert "${esc(club(r.h))} v ${esc(club(r.a))}<div class=\"hm-wh\">${esc(dl(r.d))}</div>" in js
+    assert 'colspan="8"' in js
+    assert ".hm-tab .sc{padding-left:28px}" in css
+
+
+def test_a_clicked_day_shows_that_days_games_reports_and_standouts():
+    """Owner 2026-12-07 (7f, mockup_home_day_v1): the week stays the default; a clicked day shows
+    the day on the board, each covered game with its reports and the Top games in it by players off
+    our radar, then the Top games elsewhere that day. Highlighted and by-position are not repeated."""
+    from pathlib import Path
+    import lofc.web
+    base = Path(lofc.web.__file__).parent
+    js = (base / "static" / "js" / "home.js").read_text()
+    css = (base / "static" / "css" / "home.css").read_text()
+    for s in ("function dayView(", ", game by game</h2>", "Top games elsewhere on ", "Top game, not on our radar",
+              "Show the whole week", "Show both weeks", "Click a day for its games, reports and standouts",
+              "d.day_stand", 'class="hm-gb"', 'class="hm-also"', 'class="hm-dayback"'):
+        assert s in js, s
+    assert "Click a day to show only its games" not in js
+    for s in (".hm-gb{", ".hm-also{", ".hm-dayback{"):
+        assert s in css, s
+    # the clicked day stays white under the mouse (hover used to override it)
+    assert ".hm-dcol[aria-pressed=true],.hm-dcol[aria-pressed=true]:hover{background:#fff" in css
+
+
+def test_day_view_columns_line_up_and_the_pdf_stops_at_players_reported():
+    """Owner 2026-12-07: each game's table had its own column widths, so Verdict, Position etc.
+    did not line up from game to game; and the PDF is for the board and director -- it stops at
+    Players reported (the standouts lists would run to many pages)."""
+    from pathlib import Path
+    import lofc.web
+    base = Path(lofc.web.__file__).parent
+    js = (base / "static" / "js" / "home.js").read_text()
+    css = (base / "static" / "css" / "home.css").read_text()
+    assert ".hm-gb .hm-tab{table-layout:fixed" in css and '<colgroup class="hm-gbcols">' in js
+    assert js.count('class="card hm-card hm-noprint"') == 2       # Standouts + Top games elsewhere
+    assert ".hm-noprint{display:none!important}" in css

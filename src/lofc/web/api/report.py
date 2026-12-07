@@ -129,9 +129,16 @@ def _scraped_on(version: str):
         return None
 
 
-def _avail_as_of() -> str | None:
-    d = _injuries_scraped_on()
-    return f"Transfermarkt injuries last updated {d.day} {d:%b %Y}" if d else None
+def avail_line(base, season_id: int, scraped) -> str | None:
+    """The line beside the Availability (%) box (owner 2026-12-07): what our figure is, so the
+    writer can trust it or change it, and when the injuries were scraped."""
+    from lofc.model.medical import window_labels
+    when = f"Injuries from Transfermarkt, {scraped.day} {scraped:%b %Y}." if scraped else None
+    if base.availability is None or not base.club_games:
+        return when
+    ours = (f"Our figure: missed {base.matches_missed} of his club's {base.club_games} league games injured "
+            f"({' + '.join(window_labels(season_id))}).")
+    return " ".join(x for x in (ours, when, "Change it if you know better.") if x)
 
 
 @router.get("/api/report/{player_id}/{competition_id}/{season_id}")
@@ -151,7 +158,7 @@ async def report_json(player_id: int, competition_id: int, season_id: int, reque
             return out
         out = core.view(base, _ids(player_id, competition_id, season_id))
         out["form"] = core.form_spec(base.position)
-        out["form"]["avail_as_of"] = _avail_as_of()
+        out["form"]["avail_as_of"] = avail_line(base, season_id, _injuries_scraped_on())
         out["scouts"] = core.player_scout_verdicts(player_id)
         return out
     return await run_in_threadpool(_page_answer, build)

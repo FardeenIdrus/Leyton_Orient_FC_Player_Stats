@@ -60,10 +60,13 @@ def previous_data(weeks: int, user: WebUser, today: dt.date | None = None) -> di
             if not p or p.get("watch") or p.get("seen"):       # off our radar only
                 continue
             stand.append({"pid": s["pid"], "n": p["n"], "pos": p.get("pos"), "age": p.get("age"), "pct": s["pct"],
-                          "d": str(g["at"])[:10], "h": g["home"], "a": g["away"], "lg": g["lg"],
+                          "d": str(g["at"])[:10], "h": g["home"], "a": g["away"], "lg": g["lg"], "key": g["key"],
                           "club": (data["squads"].get(str(p["sq"])) or {}).get("name"), "lgid": p.get("lg"),
                           "season": data["season"]})
-    out = home.previous(_reports(start, end), P, pct, stand, start, end)
+    # the played matches, to link each covered game to its match for the day view (7f)
+    fixtures = [{"key": g["key"], "d": str(g["at"])[:10], "h": g["home"], "a": g["away"],
+                 "hg": g.get("hg"), "ag": g.get("ag"), "lg": g.get("lg")} for g in data["games"]]
+    out = home.previous(_reports(start, end), P, pct, stand, start, end, fixtures=fixtures)
     out["season"] = data["season"]
     return out
 

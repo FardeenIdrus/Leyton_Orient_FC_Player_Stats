@@ -189,21 +189,29 @@ def test_underlying_rates_only_for_midfielders_and_attackers():
 
 
 def test_availability_short_lines_keep_every_fact():
-    from lofc.model.medical import AvailabilityEvidence, AvailabilityStatus
-    w = ("24/25", "25/26")
-    measured = AvailabilityEvidence(status=AvailabilityStatus.MEASURED, value=1.0)
-    assert C.availability_label(w) == "Available, 24/25 + 25/26"
-    assert C.availability_line(measured) is None             # the figure + labels say it all
-    unknown = AvailabilityEvidence(value=None, status=AvailabilityStatus.UNKNOWN)
-    assert C.availability_line(unknown) == "Not known: no injury record, and his minutes do not confirm it — a data gap, not a clean record."
-    unscored = AvailabilityEvidence(status=AvailabilityStatus.MEASURED, value=None)
-    assert C.availability_line(unscored) == "Injury record present; availability is not scored for this competition."
-    conf = AvailabilityEvidence(status=AvailabilityStatus.CONFIRMED_BY_MINUTES, value=1.0)
-    assert C.availability_line(conf) == "Available: no injury record, and his minutes rule out a long absence."
-    assert C.coverage_line({"with_record": 0.32, "knowable": 0.58}) == \
-        "League injury coverage: 32% of players have a record · availability knowable for about 58%"
-    assert C.coverage_line({"with_record": 0.32}) == "League injury coverage: 32% of players have a record"
-    assert C.coverage_line(None) == "No injury coverage figure for this league: an empty record says nothing."
+    """Owner 2026-12-07: games missed over his club's games; no record = his minutes, not 100%."""
+    from lofc.model.medical import AvailabilityStatus as S, ClubAvailability as A
+    w = ("25/26", "26/27")
+    assert C.availability_label(w) == "Available, 25/26 + 26/27"
+    measured = A(S.MEASURED, 0.94, 4, 66, 900, 20)
+    # owner 2026-12-07: say how the figure is worked out, so the reader can trust or overrule it
+    assert C.availability_line(measured, w) == "Games missed injured ÷ his club's league games, 25/26 + 26/27"
+    assert C.availability_line(measured) is None
+    assert C.missed_tile(measured, has_record=True) == "4 of 66"
+    assert C.missed_tile(A(S.MEASURED, None, 0, None, 900, None), has_record=True) == "—"
+    assert C.missed_tile(A(S.UNKNOWN, None, 0, 66, 900, 1800), has_record=False) == "—"
+    assert C.availability_line(A(S.MEASURED, None, 0, None, 900, None)) == \
+        "Injury record present; his club's games are not known for this window."
+    # minutes include stoppage time, so they are not set against games x 90 (it can exceed it)
+    assert C.availability_line(A(S.CONFIRMED_BY_MINUTES, None, 0, 92, 2140, 46)) == \
+        "No injury record · 2,140 min in his club's 46 games · no long absence"
+    assert C.availability_line(A(S.UNKNOWN, None, 0, 66, 1240, 13)) == \
+        "No injury record · 1,240 min in his club's 13 games · not known"
+    assert C.availability_line(A(S.UNKNOWN, None, 0, None, 1240, None)) == \
+        "No injury record · 1,240 min · not known"
+    assert C.availability_line(A(S.UNKNOWN, None, 0, None, None, None)) == "No injury record · not known"
+    # owner 2026-12-07: the league coverage line is gone -- the player's own line says it for him
+    assert not hasattr(C, "coverage_line")
 
 
 def test_has_rating_in_season():

@@ -125,10 +125,14 @@ def test_physical_radar_uses_the_glossary_names_in_the_report_order():
 
 
 def test_availability_figure_and_unknown():
-    assert rp.view(_report())["availability"] == {
-        "figure": "92%", "pct": 92, "note": "3 matches missed through injury, last two seasons."}
-    a = rp.view(_report(availability=None))["availability"]
-    assert a["figure"] == "Not known" and a["pct"] is None and len(a["note"]) < 80
+    """Owner 2026-12-07: games missed of his club's games; no record = his minutes, not 100%."""
+    assert rp.view(_report(club_games=66))["availability"] == {
+        "figure": "92%", "pct": 92, "note": "3 of 66 club games missed through injury, last two seasons."}
+    assert rp.view(_report())["availability"]["note"] == "3 matches missed through injury, last two seasons."
+    line = "No injury record · 1,240 min in his club's 13 games · not known"
+    a = rp.view(_report(availability=None, availability_note=line))["availability"]
+    assert a == {"figure": "Not known", "pct": None, "note": line}
+    assert rp.view(_report(availability=None))["availability"]["note"] == "No injury record · not known"
 
 
 def test_narrative_absent_present_and_authored():

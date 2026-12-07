@@ -187,12 +187,11 @@
         <h2>Availability</h2>
         {% if d.availability is not none %}
         <div class="figure">{{ "%.0f"|format(d.availability * 100) }}%</div>
-        <div class="note">{{ d.matches_missed }} matches missed through injury,
+        <div class="note">{% if d.club_games %}{{ d.matches_missed }} of {{ d.club_games }} club games{% else %}{{ d.matches_missed }} matches{% endif %} missed through injury,
           last two seasons.</div>
         {% else %}
         <div class="figure">Not known</div>
-        <div class="note">No injury record, and minutes do not confirm availability
-          either way. This is a gap in the data, not a clean record.</div>
+        <div class="note">{{ d.availability_note or "No injury record · not known" }}</div>
         {% endif %}
       </div>
     </div>

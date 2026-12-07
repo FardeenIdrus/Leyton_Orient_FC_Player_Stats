@@ -587,7 +587,7 @@ def card_game_performances(s, w):
         s.note("card: metrics stay open on another game", str(e).splitlines()[0][:120])
     before = s.page.evaluate(pct_text)
     s.step("card: Impect tab", lambda p: p.locator('#gp-tabs [data-gp="impect"]').click(timeout=3000))
-    s.note("card: Impect note says match totals", None if s.page.inner_text("#gp-note").startswith("Match totals, as in Impect (not scaled to 90).")
+    s.note("card: Impect note says match totals", None if s.page.inner_text("#gp-note").startswith("Match totals (not scaled to 90). Impect's site groups positions differently, so its % can differ.")
            else s.page.inner_text("#gp-note"))
     s.step("card: Offensive", lambda p: p.locator('#gp-imp [data-gpi="offensive"]').click(timeout=3000))
     after = s.page.evaluate(pct_text)
@@ -1129,18 +1129,25 @@ def home_first_view(s, w):
     s.note("home: Position and League filters", None if s.page.locator("#hm-pos").count() and s.page.locator("#hm-lg").count() else "missing")
     s.shot("first_view", w)
     s.shot("briefing_full", w, full=True)
-    # N54: one column per day; a day with games shows only its games below, again shows all
+    # N54: one column per day. 7f (owner 2026-12-07, mockup_home_day_v1): a clicked day shows the
+    # day view -- the day on the board, its games one by one, Top games elsewhere; again = the week
     cols = s.page.locator("#hm-view .hm-dcol")
     s.note("home: one column per day", None if cols.count() == 7 else f"{cols.count()} columns")
     day = s.page.locator("#hm-view .hm-dcol:not([disabled])").first
     if day.count():
-        total = s.page.locator("#hm-view .hm-card .hm-fx > li").count()
         s.step("home: click a day", lambda p: (day.click(timeout=3000), p.wait_for_timeout(200)))
-        shown = s.page.locator("#hm-view .hm-card .hm-fx > li:not([hidden])").count()
-        s.note("home: only that day's games", None if s.page.locator("#hm-view .hm-filt").count() and 0 < shown <= total
-               and s.page.locator('#hm-view .hm-dcol[aria-pressed="true"]').count() == 1 else f"{shown} of {total}")
-        s.step("home: Show the whole week", lambda p: (p.locator("#hm-view [data-clear]").click(timeout=3000), p.wait_for_timeout(200)))
-        s.note("home: every game again", None if s.page.locator("#hm-view .hm-card .hm-fx > li:not([hidden])").count() == total else "still filtered")
+        heads = s.page.locator("#hm-view .hm-sh h2").all_inner_texts()
+        title = s.page.locator("#hm-view h1").inner_text()
+        ok = (len(heads) == 2 and heads[0] == f"{title}, game by game" and heads[1] == f"Top games elsewhere on {title}"
+              and s.page.locator("#hm-view .hm-gb").count() > 0
+              and s.page.locator('#hm-view .hm-dcol[aria-pressed="true"]').count() == 1)
+        s.note("home: day view (board, game by game, elsewhere)", None if ok else f"{title}: {heads}")
+        s.shot("day_view", w, full=True)
+        # owner 2026-12-07: the columns line up from game to game
+        xs = s.page.evaluate("() => [...document.querySelectorAll('#hm-view .hm-gb .hm-tab thead th:nth-child(3)')].map(t => Math.round(t.getBoundingClientRect().left))")
+        s.note("home: day view columns line up", None if len(set(xs)) <= 1 else f"Verdict at {xs}")
+        s.step("home: Show the whole week", lambda p: (p.locator("#hm-view .hm-dayback [data-clear]").click(timeout=3000), p.wait_for_timeout(200)))
+        s.note("home: the week again", None if s.page.locator("#hm-view h1").inner_text() == "Previous week" else "still one day")
     # N57: hide the menu, remembered on the next page; Menu brings it back
     clash = s.page.evaluate("""() => { const a = document.querySelector('#nav-hide').getBoundingClientRect();
         const b = document.querySelector('.brand b').getBoundingClientRect();
@@ -1159,6 +1166,9 @@ def home_first_view(s, w):
     s.page.emulate_media(media="print")
     hidden = s.page.evaluate("() => ['nav', '.hm-bar'].every(q => getComputedStyle(document.querySelector(q)).display === 'none')")
     s.note("home: print shows the briefing alone", None if hidden else "nav or controls printed")
+    # owner 2026-12-07: the PDF stops at Players reported (no Standouts)
+    last = s.page.evaluate("() => [...document.querySelectorAll('#hm-view .hm-card')].filter(c => getComputedStyle(c).display !== 'none').map(c => c.querySelector('h2')?.textContent).pop()")
+    s.note("home: PDF ends at Players reported", None if last == "Players reported" else f"ends at {last}")
     s.shot("briefing_print", w, full=True)
     s.page.emulate_media(media="screen")
     s.step("home: 2 weeks", lambda p: p.locator('#hm-rg [data-r="2"]').click(timeout=3000))
@@ -1480,7 +1490,7 @@ def report_downloads(s, w):
            None if box.count() and (box.input_value() or "").isdigit() or "Not known" in s.page.inner_text("#p-avail")
            else "box missing or empty")
     s.note("report: no injury rows or table", None if not s.page.locator("#f-avail-add, .rp-avtab").count() else "old rows still there")
-    s.note("report: scrape date line", None if "Transfermarkt injuries last updated" in s.page.inner_text("#f-avasof") else "no date line")
+    s.note("report: scrape date line", None if "Injuries from Transfermarkt" in s.page.inner_text("#f-avasof") else "no date line")
     s.step("report: type 87 in Availability (%)", lambda p: (box.fill("87", timeout=3000), p.wait_for_timeout(300)))
     av = s.page.inner_text("#p-avail")
     s.note("report: 87% in the availability section, no matches-missed note", None if "87%" in av and "matches missed" not in av else av[:120])

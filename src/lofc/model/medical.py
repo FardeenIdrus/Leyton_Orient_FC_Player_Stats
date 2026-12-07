@@ -298,3 +298,75 @@ def availability_with_evidence(
         return AvailabilityEvidence(AvailabilityStatus.CONFIRMED_BY_MINUTES, 1.0)
 
     return AvailabilityEvidence(AvailabilityStatus.UNKNOWN, None)
+
+
+# --- availability against the club's own games (owner 2026-12-07) -------------------------------
+# Games missed through injury are divided by the league games HIS CLUB played in the window,
+# season by season: a completed season = the league's fixed number of league games; the live
+# season = the games his club has played so far. The fixed 46 x 2 = 92 above made a mid-season
+# figure too high (half the season not yet played) and covered four leagues only. A player with
+# no injury record gets no percentage: his minutes and his club's games are shown
+# instead, and the 2,000-minute rule only separates "no long absence" from "not known".
+
+# League games a club plays in a completed season (each league's own format):
+# Championship, League One, League Two, National League: 24 clubs, 46. Scottish Premiership:
+# 12 clubs, 33 + 5 after the split = 38. Scottish Championship: 10 clubs x 4 = 36. League of
+# Ireland Premier Division: 10 clubs x 4 = 36. NIFL Premiership: 12 clubs, 33 + 5 = 38.
+# Premier League 2 has no fixed number (league phase + knockouts): left out.
+LEAGUE_GAMES: dict[int, int] = {3: 46, 4: 46, 5: 46, 65: 46, 901: 38, 902: 36, 10189: 36, 10305: 38}
+
+
+@dataclass(frozen=True)
+class ClubAvailability:
+    """The player page's availability: `value` (0-1) only when he has an injury record and his
+    club's games are known; `missed` / `games` are the two sides of it over the seasons whose
+    games are known; `minutes` / `season_games` (his club's games) are the selected season's.
+    Minutes are not set against games x 90: Impect's minutes include stoppage time."""
+
+    status: AvailabilityStatus
+    value: float | None
+    missed: int
+    games: int | None
+    minutes: int | None
+    season_games: int | None
+
+
+def club_games(squad_minutes: pd.DataFrame, matches: pd.DataFrame, seasons, live: int) -> dict:
+    """{season: league games his club played, or None}. His club in a season = the squad he
+    played most minutes for (`impect_squad_minutes` rows: season_id, impect_squad_id,
+    competition_id, minutes). The live season counts `impect_matches` played (available) by that
+    squad in that league; a completed season is LEAGUE_GAMES for the league."""
+    out: dict = {}
+    for s in seasons:
+        rows = squad_minutes[squad_minutes["season_id"] == s] if len(squad_minutes) else squad_minutes
+        if rows is None or rows.empty:
+            out[s] = None
+            continue
+        top = rows.sort_values("minutes", ascending=False).iloc[0]
+        sq, comp = int(top["impect_squad_id"]), int(top["competition_id"])
+        if s != live:
+            out[s] = LEAGUE_GAMES.get(comp)
+            continue
+        m = matches[(matches["season_id"] == s) & (matches["competition_id"] == comp)] if len(matches) else matches
+        if m is None or m.empty:
+            out[s] = None                          # this league's games are not pulled
+            continue
+        played = m[m["available"].fillna(False).astype(bool)]
+        out[s] = int(((played["home_squad_id"] == sq) | (played["away_squad_id"] == sq)).sum())
+    return out
+
+
+def club_availability(injuries: pd.DataFrame, games: dict, current: int, minutes) -> ClubAvailability:
+    """Availability over the window `games` covers ({season: club games or None}). Seasons whose
+    games are unknown are left out of BOTH sides. `current` is the selected season (its minutes)."""
+    known = {s: g for s, g in games.items() if g}
+    missed = sum(games_missed_in_window(injuries, s, seasons=1) for s in known) if not injuries.empty else 0
+    total = sum(known.values()) or None
+    mins = None if minutes is None or pd.isna(minutes) else int(minutes)
+    possible = games.get(current) or None
+    if not injuries.empty:
+        value = max(0.0, min(1.0, 1.0 - missed / total)) if total else None
+        return ClubAvailability(AvailabilityStatus.MEASURED, value, missed, total, mins, possible)
+    status = (AvailabilityStatus.CONFIRMED_BY_MINUTES
+              if mins is not None and mins >= MINUTES_CONFIRM_AVAILABILITY_PER_SEASON else AvailabilityStatus.UNKNOWN)
+    return ClubAvailability(status, None, 0, total, mins, possible)

@@ -4,7 +4,7 @@ by match date, Sign verdicts, standouts not on our radar -- and the coming week'
 A scout sees only his own coming games.
 
 Scout input and data are shown side by side, never combined: "Overall" is the season rating
-(objective_composite), "In the game" the club per-game score, "grade" the scout's own
+(objective_composite), "Game Overall" the club per-game score, "grade" the scout's own
 Performance Grade (A best, D lowest). Plain data in, plain data out (no database here)."""
 from __future__ import annotations
 
@@ -65,10 +65,27 @@ def _grank(g) -> int:
     return GRADES.get(g, 9)
 
 
-def previous(reports: pd.DataFrame, players: dict, game_pct: dict, stand: list, start: dt.date, end: dt.date) -> dict:
+def match_of(game: dict, fixtures: list) -> dict | None:
+    """The played match a covered game was: same date (a day either side, as Fixtures does) and
+    both clubs, in order (the scout sheet's names differ from Impect's: `same_team`)."""
+    from lofc.core.fixtures import same_team
+    if not game.get("d"):
+        return None
+    day = dt.date.fromisoformat(game["d"])
+    for m in fixtures:
+        if abs((dt.date.fromisoformat(str(m["d"])[:10]) - day).days) <= 1 \
+                and same_team(game["h"], m["h"]) and same_team(game["a"], m["a"]):
+            return m
+    return None
+
+
+def previous(reports: pd.DataFrame, players: dict, game_pct: dict, stand: list, start: dt.date, end: dt.date,
+             fixtures: list | None = None) -> dict:
     """The previous week. `reports`: scout_reports rows; `players`: player id (str) -> {ov, pos};
     `game_pct`: (match date, player id) -> his club per-game "better than %" in that game;
-    `stand`: Top games by players off our radar ({pid, n, pos, lg, pct, d, h, a, ...})."""
+    `stand`: Top games by players off our radar ({pid, n, pos, lg, pct, d, h, a, key, ...});
+    `fixtures`: the played matches ({key, d, h, a, hg, ag}), to link each covered game to its
+    match for the day view (owner 2026-12-07, 7f): its score and the Top games in it."""
     a, b = str(start), str(end)
     rows = []
     for x in reports.to_dict("records"):
@@ -88,8 +105,15 @@ def previous(reports: pd.DataFrame, players: dict, game_pct: dict, stand: list, 
     for r in sorted(R, key=lambda r: (r["d"], r["s"], r["h"])):
         g = games.setdefault((r["d"], r["h"], r["a"], r["s"]), {"d": r["d"], "h": r["h"], "a": r["a"], "s": r["s"],
                                                                "o": r["o"], "ps": []})
-        g["ps"].append({"n": r["n"], "g": r["g"], "v": r["v"], "sid": r["sid"]})
+        g["ps"].append({"n": r["n"], "g": r["g"], "v": r["v"], "sid": r["sid"], "pos": r["pos"], "ov": r["ov"],
+                        "gm": r["gm"], "club": r["club"]})
     G = list(games.values())
+    for g in G:
+        m = match_of(g, fixtures or [])
+        g["key"] = m["key"] if m else None
+        g["lg"] = m.get("lg") if m else None
+        g["sc"] = f'{int(m["hg"])} : {int(m["ag"])}' if m and m.get("hg") is not None and m.get("ag") is not None \
+            and not (pd.isna(m["hg"]) or pd.isna(m["ag"])) else None
     live = sum(1 for g in G if g["o"] == "Live")
 
     vc: dict = {}
@@ -131,7 +155,9 @@ def previous(reports: pd.DataFrame, players: dict, game_pct: dict, stand: list, 
     for x in standouts:
         x.pop("pct", None)
 
-    return {"start": a, "end": b, "figures": {"live": live, "video": len(G) - live, "reports": len(R),
+    day_stand = sorted((x for x in stand if a <= x["d"] <= b), key=lambda x: (-x["pct"], x["n"]))
+
+    return {"day_stand": day_stand, "start": a, "end": b, "figures": {"live": live, "video": len(G) - live, "reports": len(R),
                                               "sign": vc.get("Sign", 0)},
             "verdicts": verdicts, "late": late, "highlighted": hl, "games": G, "players": by_pos,
             "standouts": standouts}

@@ -338,3 +338,62 @@ def test_competition_without_scheduled_games_is_still_none_when_measured():
     })
     result = availability_with_evidence(injuries, 4, SCOTTISH_PREM, minutes_played=1000)
     assert result == AvailabilityEvidence(AvailabilityStatus.MEASURED, None)
+
+
+# --- availability against the club's own games (owner 2026-12-07) -------------------------------
+# Games missed are divided by the league games HIS CLUB played in the window: a completed season
+# = the league's fixed number of games; the live season = the games played so far. The old fixed
+# 92 made a mid-season figure too high and covered 4 leagues only.
+from lofc.model.medical import LEAGUE_GAMES, club_availability, club_games  # noqa: E402
+
+_EMPTY = pd.DataFrame(columns=["season_label", "date_from", "date_until", "games_missed"])
+
+
+def _inj(rows):
+    return pd.DataFrame(rows, columns=["season_label", "date_from", "date_until", "games_missed"])
+
+
+def test_league_games_per_completed_season():
+    assert LEAGUE_GAMES == {3: 46, 4: 46, 5: 46, 65: 46, 901: 38, 902: 36, 10189: 36, 10305: 38}
+
+
+def test_missed_games_over_the_clubs_games_in_the_window():
+    inj = _inj([("26/27", "2026-09-01", "2026-10-01", 4)])
+    a = club_availability(inj, {318: 46, 319: 20}, current=319, minutes=900)
+    assert a.status is AvailabilityStatus.MEASURED and (a.missed, a.games) == (4, 66)
+    assert a.value == pytest.approx(1 - 4 / 66)
+    assert a.season_games == 20 and a.minutes == 900
+
+
+def test_a_season_with_unknown_club_games_is_left_out_of_both_sides():
+    inj = _inj([("25/26", "2025-09-01", "2025-10-01", 6), ("26/27", "2026-09-01", "2026-10-01", 4)])
+    a = club_availability(inj, {318: None, 319: 20}, current=319, minutes=900)
+    assert (a.missed, a.games) == (4, 20) and a.value == pytest.approx(0.8)
+
+
+def test_no_club_games_known_gives_no_figure():
+    inj = _inj([("26/27", "2026-09-01", "2026-10-01", 4)])
+    a = club_availability(inj, {318: None, 319: None}, current=319, minutes=900)
+    assert a.status is AvailabilityStatus.MEASURED and a.value is None and a.games is None
+
+
+def test_no_record_shows_minutes_not_a_hundred_percent():
+    a = club_availability(_EMPTY, {318: 46, 319: 46}, current=319, minutes=MINUTES_CONFIRM_AVAILABILITY_PER_SEASON)
+    assert a.status is AvailabilityStatus.CONFIRMED_BY_MINUTES and a.value is None
+    assert (a.minutes, a.season_games) == (2000, 46)
+    b = club_availability(_EMPTY, {318: 46, 319: 20}, current=319, minutes=1500)
+    assert b.status is AvailabilityStatus.UNKNOWN and b.value is None and b.season_games == 20
+    c = club_availability(_EMPTY, {318: 46, 319: 20}, current=319, minutes=None)
+    assert c.status is AvailabilityStatus.UNKNOWN
+
+
+def test_club_games_main_club_per_season():
+    sm = pd.DataFrame({"season_id": [318, 318, 319], "impect_squad_id": [10, 11, 20],
+                       "competition_id": [5, 5, 901], "minutes": [300, 1500, 800]})
+    m = pd.DataFrame({"season_id": [319] * 4, "competition_id": [901] * 4, "available": [True, True, True, False],
+                      "home_squad_id": [20, 30, 40, 20], "away_squad_id": [30, 20, 50, 40]})
+    assert club_games(sm, m, [318, 319], live=319) == {318: 46, 319: 2}
+    # a league without a fixed count, a season he did not play in, a live league not pulled
+    sm2 = pd.DataFrame({"season_id": [318, 319], "impect_squad_id": [10, 20], "competition_id": [903, 4],
+                        "minutes": [500, 500]})
+    assert club_games(sm2, m, [317, 318, 319], live=319) == {317: None, 318: None, 319: None}

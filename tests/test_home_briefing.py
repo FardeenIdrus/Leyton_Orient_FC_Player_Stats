@@ -90,3 +90,33 @@ def test_position_groups():
                                        "Centre Forward", "GK", "LCB", "RWB", "CAM", "ST", "", None)] == [
         "Goalkeepers", "Defenders", "Defenders", "Midfielders", "Forwards", "Forwards", "Goalkeepers", "Defenders",
         "Defenders", "Midfielders", "Forwards", "Other", "Other"]
+
+
+def test_each_covered_game_is_linked_to_its_match_for_the_day_view():
+    """Owner 2026-12-07 (7f, mockup_home_day_v1): a clicked day shows each covered game with its
+    score, the players reported in it (Season + Game Overall) and anyone else in that game with a
+    Top game who is off our radar. The scout sheet's club names differ from Impect's, so a game is
+    linked to its match by date (a day either side) and both clubs."""
+    fixtures = [{"key": "m:1", "d": "2026-11-29", "h": "Bolton Wanderers", "a": "Wigan Athletic", "hg": 2, "ag": 1},
+                {"key": "m:2", "d": "2026-11-29", "h": "Leeds United", "a": "Hull City", "hg": 0, "ag": 0}]
+    st = [{"pid": 5, "n": "Off Radar", "pos": "Winger", "lg": "League One", "pct": 91, "d": "2026-11-29",
+           "h": "Bolton Wanderers", "a": "Wigan Athletic", "key": "m:1"},
+          {"pid": 6, "n": "Elsewhere", "pos": "Centre Back", "lg": "League One", "pct": 85, "d": "2026-11-29",
+           "h": "Leeds United", "a": "Hull City", "key": "m:2"},
+          {"pid": 3, "n": "Old", "pos": "Winger", "lg": "League One", "pct": 99, "d": "2026-11-20",
+           "h": "G", "a": "H", "key": "m:9"}]
+    P = {"7": {"ov": 3.41, "pos": "Winger"}, "8": {"ov": 2.9, "pos": "Centre Back"}}
+    b = home.previous(_reps(), P, {("2026-11-29", 7): 88}, st, D(2026, 11, 27), D(2026, 12, 3), fixtures=fixtures)
+    bw = [g for g in b["games"] if g["h"] == "Bolton"]
+    assert {g["key"] for g in bw} == {"m:1"} and {g["sc"] for g in bw} == {"2 : 1"}
+    hull = [g for g in b["games"] if g["h"] == "Hull"][0]
+    assert hull["key"] is None and hull["sc"] is None        # Hull v Leeds is not Leeds v Hull
+    joe = [g for g in bw if g["s"] == "Joe Austin"][0]
+    assert joe["ps"][0] == {"n": "Jack Fletcher", "g": "B", "v": "Sign", "sid": "s1", "pos": "Winger",
+                            "ov": 3.41, "gm": 88, "club": "Bolton"}
+    assert [(s["n"], s["key"]) for s in b["day_stand"]] == [("Off Radar", "m:1"), ("Elsewhere", "m:2")]
+
+
+def test_without_fixtures_games_carry_no_match():
+    b = home.previous(_reps(), {}, {}, [], D(2026, 11, 27), D(2026, 12, 3))
+    assert all(g["key"] is None and g["sc"] is None for g in b["games"]) and b["day_stand"] == []

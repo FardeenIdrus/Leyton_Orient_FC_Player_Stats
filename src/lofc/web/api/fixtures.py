@@ -93,7 +93,7 @@ def _games(season_id: int, start, end) -> pd.DataFrame:
     leagues, cups = _comps()
     inl = ",".join(str(c) for c in leagues + cups)
     return pd.read_sql(text(f"SELECT match_id, competition_id, scheduled_at, home_squad_id, away_squad_id, home_name, "
-                            f"away_name, available FROM impect_matches WHERE season_id = :s AND competition_id IN ({inl}) "
+                            f"away_name, available, home_goals, away_goals FROM impect_matches WHERE season_id = :s AND competition_id IN ({inl}) "
                             f"AND scheduled_at >= :a AND scheduled_at < :b ORDER BY scheduled_at"),
                        _engine(), params={"s": season_id, "a": start, "b": end})
 
@@ -155,7 +155,8 @@ def build(win: str, user: WebUser, now: pd.Timestamp | None = None, full: bool =
         games.append({"key": f"m:{int(r['match_id'])}", "at": pd.Timestamp(r["scheduled_at"]).isoformat(),
                       "lg": names.get(int(r["competition_id"]), ""), "cup": int(r["competition_id"]) in CUP_NAMES,
                       "home": r["home_name"], "away": r["away_name"],
-                      "hs": _int(r["home_squad_id"]), "as": _int(r["away_squad_id"]), "manual": False})
+                      "hs": _int(r["home_squad_id"]), "as": _int(r["away_squad_id"]), "manual": False,
+                      "hg": _int(r.get("home_goals")), "ag": _int(r.get("away_goals"))})      # score (Home day view, 7f)
     for r in st.manual_between(_engine(), start.to_pydatetime(), end.to_pydatetime()).to_dict("records"):
         games.append({"key": f"x:{int(r['id'])}", "at": pd.Timestamp(r["scheduled_at"]).isoformat(),
                       "lg": r.get("competition") or "Added by hand", "cup": False,

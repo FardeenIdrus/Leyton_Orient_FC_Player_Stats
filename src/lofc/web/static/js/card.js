@@ -405,7 +405,6 @@ function renderAvailability(A) {
   $('av-warn').innerHTML = A.warning ? `<div class="warn">${md(A.warning)}</div>` : '';
   $('av').innerHTML = A.tiles ? A.tiles.map(t => textTile(t)).join('') : '';
   $('av-cap').innerHTML = A.caption ? md(A.caption) : '';
-  $('av-cov').innerHTML = A.coverage ? md(A.coverage) : '';
   const t = tb => tw(table(tb.columns, tb.rows, (col, v) => esc(dash(v))));
   let h = '';
   if (A.empty) h = `<div class="info">${esc(A.empty)}</div>`;
