@@ -389,3 +389,15 @@ def test_main_writes_the_csv_on_a_first_ever_run(monkeypatch, tmp_path):
     with open(out, newline="") as handle:
         assert len(list(csv.DictReader(handle))) == 3
     assert list((tmp_path / "backups").glob("*.csv")) == []  # nothing to back up
+
+
+def test_a_finished_scrape_writes_its_day_beside_the_csv(monkeypatch, tmp_path):
+    """N53 (owner 2026-12-07): injuries.meta.json carries the scrape day to the loader, so the
+    report can say when the injuries were last scraped. An interrupted run writes none."""
+    import json
+    _redirect_paths(monkeypatch, tmp_path)
+    monkeypatch.setattr(tmi, "fetch", lambda url: ONE_INJURY_HTML)
+    tmi.scrape([111])
+    meta = json.loads((tmp_path / "injuries.meta.json").read_text())
+    import datetime as _dt
+    assert meta == {"scraped_on": _dt.date.today().isoformat()}

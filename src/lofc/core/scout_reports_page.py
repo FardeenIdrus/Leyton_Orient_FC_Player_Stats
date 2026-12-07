@@ -131,6 +131,17 @@ def prepare(frame: pd.DataFrame, rating_label: str, live_label_: str, names: dic
     return out
 
 
+def newest_submitted_first(raw: pd.DataFrame) -> pd.DataFrame:
+    """Joe, 2026-12-04: rows by the day the report was SUBMITTED, newest first, so a catch-up
+    report on an old game is not buried; then the match date. No submitted date goes last."""
+    if "submitted_at" not in raw.columns:
+        return raw
+    keys = pd.DataFrame({"s": pd.to_datetime(raw["submitted_at"], errors="coerce"),
+                         "f": pd.to_datetime(raw["fixture_date"], errors="coerce")}, index=raw.index)
+    order = keys.sort_values(["s", "f"], ascending=False, na_position="last", kind="stable").index
+    return raw.loc[order].reset_index(drop=True)
+
+
 def counts(frame: pd.DataFrame) -> dict:
     sr = _sr()
     return {"total": int(len(frame)), "players": int(frame["player_name"].nunique()),
@@ -257,6 +268,8 @@ def column_help(rating_label: str, live_label_: str) -> dict[str, str]:
         "This season": ("This season's rating, where he has 450+ minutes (270+ in PL2) and at least 10 "
                         "league-position peers do too. Updates every Monday."),
         "Player": "† = name read from the report text.",
+        "Submitted": "The day the scout submitted the report",
+        "Match date": "The day of the game he watched",
         sr.MODEL_VIEW: (f"The scout's verdict against the player's rating (this season's where "
                         f"he has one). Agrees: Sign and {sr.STRONG:.1f}+, or Don't sign and "
                         f"under {sr.WEAK:.1f}. Monitor is not compared."),

@@ -71,11 +71,12 @@ def test_scout_report_display_has_no_blank():
     import datetime as dt
     from lofc.dashboard.tabs import scout_reports as sr
     t = pd.DataFrame({
-        "Watched": [dt.date(2026, 8, 18), pd.NaT], "Player": ["A", "B"],
+        "Submitted": [pd.NaT, dt.date(2026, 9, 1)], "Match date": [dt.date(2026, 8, 18), pd.NaT], "Player": ["A", "B"],
         "Club": [None, "X"], "Rating": [3.456, np.nan], "This season": [np.nan, 4.0],
         sr.MODEL_VIEW: ["Agrees", None]})
     out = sr.report_display(t)
-    assert list(out["Watched"]) == ["2026-08-18", "—"]
+    assert list(out["Match date"]) == ["2026-08-18", "—"]
+    assert list(out["Submitted"]) == ["—", "2026-09-01"]
     assert list(out["Rating"]) == ["3.46", "—"]
     assert list(out["This season"]) == ["—", "4.00"]
     assert not out.isna().any().any()

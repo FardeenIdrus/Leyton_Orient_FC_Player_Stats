@@ -114,7 +114,7 @@ def _web_query(picks):
 
 
 # a report's identity in a shown table (Streamlit's table has no id column)
-_KEY = ["Watched", "Player", "Fixture", "Club", "Position", "Scout", "Seen", "Grade", "Verdict"]
+_KEY = ["Submitted", "Match date", "Player", "Fixture", "Club", "Position", "Scout", "Seen", "Grade", "Verdict"]
 
 
 def _key(cells):

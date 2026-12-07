@@ -12,7 +12,7 @@ in the season being played:
   2. each played match not pulled yet, or recalculated by Impect since (one call per match):
      every player's IMPECT, Offensive and Defensive IMPECT (packing) as RAW MATCH TOTALS --
      Impect's default view, owner 2026-11-23 -- into `player_match_scores`;
-  3. each game's percentile within league + season + position, over the games of 45+ minutes:
+  3. each game's percentile within league + season + position, over the games of 20+ minutes:
      "better than X% of the other games at that position" (Impect's own wording). Level: Top
      above 80, Low below 20, Average between.
 
@@ -45,7 +45,7 @@ UK_IRELAND = {3, 4, 5, 65, 903, 901, 902, 10305, 10189}
 CUPS = {40: 10_040}                       # EFL Cup
 SCORES = {"impect": "IMPECT_SCORE_PACKING", "offensive": "OFFENSIVE_IMPECT_SCORE_PACKING",
           "defensive": "DEFENSIVE_IMPECT_SCORE_PACKING"}
-MIN_MINUTES = 45                          # games that count (owner 2026-11-23)
+MIN_MINUTES = 20                          # games that count (owner 2026-11-23: 45; 2026-12-04, N38: 20)
 TOP, LOW = 80.0, 20.0
 CALL_GAP = 0.15                           # seconds between calls (Impect allows 10 a second)
 MATCH_COLUMNS = ["match_id", "iteration_id", "competition_id", "season_id", "scheduled_at", "home_squad_id",
@@ -113,9 +113,9 @@ def parse_player_scores(payload: dict, score_ids: dict) -> pd.DataFrame:
 
 
 def add_percentiles(frame: pd.DataFrame, cols=SCORES) -> pd.DataFrame:
-    """Each game's percentile per score: the share of the OTHER games of 45+ minutes at that
+    """Each game's percentile per score: the share of the OTHER games of 20+ minutes at that
     position in that league season with a strictly lower score ("better than X%"). A game under
-    45 minutes is measured against the same pool but is not part of it. A pool of one: none."""
+    20 minutes is measured against the same pool but is not part of it. A pool of one: none."""
     out = frame.copy()
     for col in cols:
         out[f"{col}_pct"] = float("nan")
@@ -219,9 +219,9 @@ def to_pull(engine, competition_id: int, season_id: int) -> list[int]:
 def write_scores(engine, competition_id: int, season_id: int, new: pd.DataFrame, pulled_ids: list[int]) -> int:
     """Put the newly pulled matches in, then rework the whole league season's percentiles."""
     from sqlalchemy import text
-    old = pd.read_sql("SELECT match_id, impect_player_id, player_id, competition_id, season_id, squad_id, "
-                      "position_group, minutes, impect, offensive, defensive FROM player_match_scores "
-                      "WHERE competition_id = %(c)s AND season_id = %(s)s",
+    old = pd.read_sql(text("SELECT match_id, impect_player_id, player_id, competition_id, season_id, squad_id, "
+                           "position_group, minutes, impect, offensive, defensive FROM player_match_scores "
+                           "WHERE competition_id = :c AND season_id = :s"),
                       engine, params={"c": competition_id, "s": season_id})
     old = old[~old["match_id"].isin(pulled_ids)]
     every = pd.concat([old, new], ignore_index=True) if len(new) else old
@@ -391,6 +391,21 @@ def pull_league(engine, api: Api, target, score_ids: dict, names: dict, dry_run:
     return out
 
 
+def rescore(engine) -> list:
+    """Re-rate every stored league season from what is stored -- each game's percentiles and the
+    club per-game scores -- with no Impect call (N38, 2026-12-04: run once after the minutes
+    rule changes). SkillCorner's per-match physical is kept as stored."""
+    keys = pd.read_sql("SELECT DISTINCT competition_id, season_id FROM player_match_scores "
+                       "ORDER BY competition_id, season_id", engine)
+    out = []
+    for c, s in zip(keys["competition_id"], keys["season_id"]):
+        c, s = int(c), int(s)
+        n = write_scores(engine, c, s, pd.DataFrame(columns=SCORE_COLUMNS + ["player_id", "competition_id", "season_id"]), [])
+        write_club(engine, c, s, None, [], None, {})
+        out.append({"league": (c, s), "rows": n})
+    return out
+
+
 def cup_targets(catalogue: list, live_season_id) -> list:
     """The licensed cups (CUPS) in the season being played, from Impect's catalogue."""
     from types import SimpleNamespace
@@ -435,8 +450,15 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="count what would be pulled (fixture lists only)")
     ap.add_argument("--iteration", type=int, default=None, help="one Impect iteration only")
+    ap.add_argument("--rescore", action="store_true",
+                    help="re-rate every stored league season from the database; no Impect call")
     args = ap.parse_args(argv)
     engine = get_engine()
+    if args.rescore:
+        for r in rescore(engine):
+            print(r, flush=True)
+        print("Impect calls made: 0")
+        return
     api = Api(_token())
     defs = api.get("/player-scores")
     score_ids = {d["name"]: int(d["id"]) for d in defs if d.get("name") in SCORES.values()}

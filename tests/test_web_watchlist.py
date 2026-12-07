@@ -71,7 +71,7 @@ def _games():
     """Player 1's six games this season (phase 4): the last five counted -> 85 · 90 · 50 · 95 · 81."""
     d = pd.date_range("2026-10-01", periods=7, freq="7D")
     return pd.DataFrame({"player_id": 1, "match_id": range(7), "scheduled_at": d,
-                         "minutes": [90, 90, 90, 90, 90, 20, 90],
+                         "minutes": [90, 90, 90, 90, 90, 15, 90],
                          "impect_pct": [10, 85, 90, 50, 95, 99, 81.2]})
 
 
@@ -132,7 +132,7 @@ def test_groups_tiles_our_best_and_rows(fake):
     assert (al["name"], al["club"], al["league"], al["overall"], al["stage"], al["verdict"]) == \
         ("Al <One>", "Gills", "League Two", 3.41, "Watching", "Sign")
     assert al["href"] == "/player/1/5/319" and al["new_report"] is True
-    # phase 4: his last five counted games (20 minutes not counted), newest last
+    # phase 4: his last five counted games (15 minutes not counted; N38: 20+ counts), newest last
     assert al["last5"] == [85, 90, 50, 95, 81] and al["in_form"] is True
     assert al["last5_levels"] == ["Top", "Top", "Average", "Top", "Top"]
     bo = groups["Midfield"]["rows"][0]

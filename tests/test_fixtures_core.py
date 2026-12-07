@@ -13,7 +13,7 @@ def test_form_flags_top_in_3_of_last_5_and_6_of_last_10():
     assert fx.form_flags([90, 90, 90, 90, 10, 90, 90, 10, 10, 10])["f10"] is True     # 6 of 10
     assert fx.form_flags([90, 90, 90, 90, 10, 90, 10, 10, 10, 10])["f10"] is False    # 5 of 10
     assert fx.form_flags([90, 90, 90])["f10"] is False                               # needs 10 games
-    # a game under 45 minutes (None) is not a rated game: it is skipped, not counted as Low
+    # a game under 20 minutes (None) is not a rated game: it is skipped, not counted as Low
     assert fx.form_flags([None, 90, None, 90, 90, None])["t5"] == 3
 
 
@@ -117,6 +117,20 @@ def test_players_get_their_squad_signals_and_rank():
     assert squads[30]["name"] == "Port Vale"
 
 
+def test_players_get_impect_form_beside_the_club_form():
+    """Owner 2026-12-04 (N46, option B): Impect's own per-game IMPECT "better than %" (20+ min)
+    beside the club score -- last 10, and the same 3+ of 5, 6+ of 10 and Rising rules."""
+    F = _frames()
+    F["rows"]["impect_pct"] = [None] * 5 + [85, 90, 95, 10, 20, 30, 40, 50, 60, 70]
+    F["rows"].loc[F["rows"]["match_id"] == 109, "minutes"] = 15.0          # under 20: no score
+    P, _ = fx.players(F, today=pd.Timestamp("2026-11-27"))
+    assert P[2]["fi"] == [85, 90, 95, 10, 20, 30, 40, 50, 60, None]
+    assert P[2]["im"]["f5"] is False and P[2]["im"]["t5"] == 0
+    assert P[2]["im"]["rise"] is False and P[2]["im"]["rise_from"] is None   # 9 rated games: no rise
+    assert P[3]["fi"] == [] and P[3]["im"]["f5"] is False
+    assert "fi" in P[1] and P[2]["f5"] is True                               # the club form is unchanged
+
+
 def test_not_seen_yet_and_reports_attach_fresh():
     P, _ = fx.players(_frames(), today=pd.Timestamp("2026-11-27"))
     reps = pd.DataFrame({"submission_id": ["a"], "player_id": [2.0], "verdict": ["Sign"], "scout": ["Ann"],
@@ -155,20 +169,20 @@ def test_reports_by_day_give_the_same_reports_as_the_full_scan():
     assert fx.reports_by_day(pd.DataFrame()) == {} and fx.reports_at({}, pd.Timestamp("2026-11-21"), "A", "B") == []
 
 
-def test_game_scores_for_the_players_reported_45_minutes_only():
+def test_game_scores_for_the_players_reported_20_minutes_only():
     """Owner 2026-12-04: By scout shows how each reported player did in the game the scout saw
-    ("better than %" at his position), any score -- not only Top games; under 45 min: none."""
+    ("better than %" at his position), any score -- not only Top games; under 20 min: none."""
     club = pd.DataFrame({"match_id": [1, 1, 1, 2], "player_id": [7.0, 8.0, 9.0, 7.0],
-                         "minutes": [90, 30, 60, 90], "overall_pct": [54.4, 99.0, None, 81.0]})
+                         "minutes": [90, 15, 60, 90], "overall_pct": [54.4, 99.0, None, 81.0]})
     assert fx.game_scores(club) == {(1, 7): 54, (2, 7): 81}
     assert fx.game_scores(pd.DataFrame()) == {}
 
 
-def test_standouts_are_top_games_of_45_minutes_best_first():
+def test_standouts_are_top_games_of_20_minutes_best_first():
     """Owner 2026-11-27 (Past 3 weeks, option A): who stood out in each played game -- a Top
-    game (club Overall better than 80% of games at his position), 45+ minutes."""
+    game (club Overall better than 80% of games at his position), 20+ minutes."""
     club = pd.DataFrame({"match_id": [1, 1, 1, 1, 2], "player_id": [7, 8, 9, None, 7],
-                         "minutes": [90, 90, 30, 90, 90], "overall_pct": [91.4, 80.0, 99.0, 95.0, 85.0]})
+                         "minutes": [90, 90, 15, 90, 90], "overall_pct": [91.4, 80.0, 99.0, 95.0, 85.0]})
     assert fx.standouts(club) == {1: [{"pid": 7, "pct": 91}], 2: [{"pid": 7, "pct": 85}]}
 
 

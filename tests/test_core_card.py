@@ -364,3 +364,105 @@ def test_weight_tiers_follow_rating_metrics():
     metrics = [m for m, _ in pairs]
     assert C.weight_tiers(metrics, pos, lens) == [t for _, t in pairs]
     assert C.weight_tiers(["not_a_metric"], pos, lens) == [None]
+
+
+# --- N56: Impect scores as rows with rank and "better than" (owner 2026-12-07) -------------
+def _score_pool():
+    rows = []
+    for pid, v, grp, rk in [(1, 0.9, "Centre Forward", True), (2, 0.7, "Centre Forward", True),
+                            (3, 0.7, "Centre Forward", True), (4, 0.1, "Centre Forward", True),
+                            (5, 2.0, "Centre Forward", False), (6, 5.0, "Winger", True)]:
+        rows.append({"player_id": pid, "position_group": grp, "rankable": rk,
+                     "metric": "score.impect", "value_p90": v, "total": None})
+    return pd.DataFrame(rows)
+
+
+def test_score_standing_ranks_within_position_among_rankable_players():
+    pool = _score_pool()
+    assert C.score_standing(pool, 1, "score.impect") == {"rank": 1, "n": 4, "below": 3}
+    # ties share the higher rank, and neither counts the other as below
+    assert C.score_standing(pool, 3, "score.impect") == {"rank": 2, "n": 4, "below": 1}
+    assert C.score_standing(pool, 4, "score.impect") == {"rank": 4, "n": 4, "below": 0}
+    # under the minutes (not rankable) or not in the pool: no standing
+    assert C.score_standing(pool, 5, "score.impect") is None
+    assert C.score_standing(pool, 99, "score.impect") is None
+
+
+def test_better_than_is_players_below_over_the_others():
+    assert C.better_than_text(27, 39) == "Better than 71%"
+    assert C.better_than_text(0, 4) == "Better than 0%"
+    assert C.better_than_text(3, 4) == "Better than 100%"
+    assert C.better_than_text(0, 1) is None          # alone: nobody to be better than
+
+
+def test_score_pool_line():
+    assert (C.score_pool_line("League Two", "Centre Forward", 450, 39)
+            == "vs League Two Centre Forwards, 450+ min (39 players)")
+
+
+def test_rank_of_text():
+    assert C.rank_of_text(12, 39) == "Rank 12 of 39"
+
+
+# --- N56 by position (owner 2026-12-07): each position against players with minutes THERE ----
+def _pos_pool(me_cf=1264, me_lw=52, me_rw=300, n_cf=12):
+    rows = []
+    def add(pid, pos, mins, imp, off, de):
+        rows.extend([{"player_id": pid, "metric": f"score_pos.minutes.{pos}", "value_p90": mins},
+                     {"player_id": pid, "metric": f"score_pos.impect.{pos}", "value_p90": imp},
+                     {"player_id": pid, "metric": f"score_pos.offensive.{pos}", "value_p90": off},
+                     {"player_id": pid, "metric": f"score_pos.defensive.{pos}", "value_p90": de}])
+    add(1, "CENTER_FORWARD", me_cf, 0.69, 0.63, 0.08)
+    add(1, "LEFT_WINGER", me_lw, 0.16, 0.14, 0.02)
+    add(1, "RIGHT_WINGER", me_rw, 0.50, 0.40, 0.10)
+    for i in range(n_cf - 1):                       # peers at CF: values 0.10 .. 1.10 step 0.1
+        add(100 + i, "CENTER_FORWARD", 900, 0.1 * (i + 1), 0.1 * (i + 1), 0.01 * (i + 1))
+    for i in range(10):                             # 10 ranked right wingers, values 0.1..1.0
+        add(200 + i, "RIGHT_WINGER", 600, 0.1 * (i + 1), 0.1 * (i + 1), 0.01 * (i + 1))
+    add(300, "CENTER_FORWARD", 200, 5.0, 5.0, 5.0)  # under 450 at CF: not in the CF pool
+    return pd.DataFrame(rows)
+
+
+def test_by_position_ranks_each_position_against_players_with_450_there():
+    rows = C.position_standings(_pos_pool(), 1, rank_min=450)
+    assert [r["position"] for r in rows] == ["Centre forward", "Right winger", "Left winger"]
+    cf = rows[0]
+    assert cf["minutes"] == 1264
+    imp = cf["cells"][0]
+    # CF pool: him + 11 peers (the 200-minute player is out). 0.69 beats 0.1..0.6 = 6.
+    assert imp == {"value": "0.69", "better_text": "Better than 55%", "rank_text": "Rank 6 of 12",
+                   "note": None}
+    assert [c["value"] for c in cf["cells"]] == ["0.69", "0.63", "0.08"]
+
+
+def test_by_position_180_to_449_gets_better_than_only():
+    rw = C.position_standings(_pos_pool(), 1, rank_min=450)[1]
+    imp = rw["cells"][0]
+    # 0.50 vs the 10 ranked right wingers (0.1..1.0): 4 below, he is not one of them -> 4/10
+    assert imp["better_text"] == "Better than 40%" and imp["rank_text"] is None
+    assert imp["note"] == "Under 450 min here"
+
+
+def test_by_position_under_180_is_the_value_only():
+    lw = C.position_standings(_pos_pool(), 1, rank_min=450)[2]
+    assert all(c["better_text"] is None and c["rank_text"] is None for c in lw["cells"])
+    assert lw["cells"][0]["note"] == "Under 180 min here" and lw["cells"][0]["value"] == "0.16"
+
+
+def test_by_position_pool_below_ten_is_not_ranked():
+    rows = C.position_standings(_pos_pool(n_cf=6), 1, rank_min=450)
+    cf = rows[0]["cells"][0]
+    assert cf["better_text"] is None and cf["rank_text"] is None
+    assert cf["note"] == "Fewer than 10 players here"
+
+
+def test_by_position_pl2_uses_its_own_rank_minutes():
+    rw = C.position_standings(_pos_pool(), 1, rank_min=270)[1]
+    assert rw["cells"][0]["rank_text"] is not None      # 300 min ranks under PL2's 270
+
+
+def test_by_position_without_per_position_impect_shows_a_dash():
+    pool = _pos_pool()
+    pool = pool[~pool["metric"].str.startswith("score_pos.impect.")]
+    cf = C.position_standings(pool, 1, rank_min=450)[0]
+    assert cf["cells"][0] == {"value": None, "better_text": None, "rank_text": None, "note": None}

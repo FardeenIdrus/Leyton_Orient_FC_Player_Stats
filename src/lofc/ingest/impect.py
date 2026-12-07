@@ -161,9 +161,10 @@ def _api_frame(path: str, token: str, endpoint: str) -> pd.DataFrame:
 
 def fetch_iteration_players(iteration_id: int, token: str) -> pd.DataFrame:
     """Impect's player list for one season: his id and `currentSquadId` -- the club he is at
-    NOW, not the club of that season (verified for Eoin Kenny, 2026-10-30)."""
+    NOW, not the club of that season (verified for Eoin Kenny, 2026-10-30) -- and his height."""
     frame = _api_frame(f"/iterations/{iteration_id}/players", token, "Players")
-    return frame[["id", "currentSquadId"]]
+    # `height` (metres) too (owner 2026-12-07, N63): impectPy drops it, the raw list has it.
+    return frame.reindex(columns=["id", "currentSquadId", "height"])
 
 
 def pull_players(target: ImpectTarget, token: str, force: bool = False) -> bool:
@@ -187,9 +188,38 @@ def fetch_squad_names(iteration_ids, token: str) -> dict[int, str]:
     return names
 
 
+def pull_one(target, token: str, force: bool = False, players_only: bool = False,
+             counts: dict | None = None) -> int | None:
+    """One league: averages, scores and the player list -- or, with `players_only`, just the
+    player list, always re-pulled (one API call; owner 2026-12-07, N63)."""
+    counts = counts if counts is not None else {"pulled": 0, "skipped": 0}
+    if players_only:
+        if pull_players(target, token, force=True):
+            print(f"  [{target.label}] player list pulled (current clubs, height)")
+        return None
+    rows = None
+    if pull_iteration(target, token, force=force):
+        counts["pulled"] += 1
+        frame = pd.read_parquet(averages_path(target.iteration_id))
+        rows = len(frame)
+        print(f"  [{target.label}] pulled: {frame['playerId'].nunique()} players, "
+              f"{len(frame)} position rows, {len(frame.columns)} columns")
+    else:
+        counts["skipped"] += 1
+        if not is_live(target):
+            print(f"  [{target.label}] already present, skipped")
+    if pull_scores(target, token, force=force):
+        print(f"  [{target.label}] scores pulled")
+    if pull_players(target, token, force=force):
+        print(f"  [{target.label}] player list pulled (current clubs, height)")
+    return rows
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--force", action="store_true", help="re-pull even if files exist")
+    parser.add_argument("--players-only", action="store_true",
+                        help="re-pull only each league's player list (club now, height)")
     parser.add_argument("--iteration", type=int, default=None,
                         help="pull one iteration id only (must be a configured target)")
     args = parser.parse_args()
@@ -214,22 +244,8 @@ def main() -> None:
     counts = {"pulled": 0, "skipped": 0}
 
     def one(target) -> int | None:
-        rows = None
-        if pull_iteration(target, token, force=args.force):
-            counts["pulled"] += 1
-            frame = pd.read_parquet(averages_path(target.iteration_id))
-            rows = len(frame)
-            print(f"  [{target.label}] pulled: {frame['playerId'].nunique()} players, "
-                  f"{len(frame)} position rows, {len(frame.columns)} columns")
-        else:
-            counts["skipped"] += 1
-            if not is_live(target):
-                print(f"  [{target.label}] already present, skipped")
-        if pull_scores(target, token, force=args.force):
-            print(f"  [{target.label}] scores pulled")
-        if pull_players(target, token, force=args.force):
-            print(f"  [{target.label}] player list pulled (current clubs)")
-        return rows
+        return pull_one(target, token, force=args.force, players_only=args.players_only,
+                        counts=counts)
 
     # One league failing (e.g. Impect has no data for it) must not stop the others.
     failures = runs.for_each_league("Pull Impect", targets, label=lambda t: t.label,

@@ -102,10 +102,15 @@ def test_print_css_sets_landscape_a4():
     assert "@page" in out and "landscape" in out
 
 
-def test_flags_name_the_dimension_rather_than_warning_vaguely():
+def test_the_downloaded_report_carries_no_advisory():
+    """Owner 2026-12-04 (N50): the advisory flags show on the Report page while the report is
+    made and on the player card, never in the downloaded document -- no flag lines, no
+    "flags are advisory" footer."""
     out = render.to_html(_fixture(
-        flags=["Resale 1.58 is below the club minimum of 2.00"]))
-    assert "Resale 1.58" in out
+        flags=["Resale 1.58 is below the club minimum of 2.00",
+               "Composite 2.71 is below the club's 3.00 minimum standard"]))
+    assert "Resale 1.58" not in out and "minimum standard" not in out
+    assert "flags are advisory" not in out and 'class="flag"' not in out
 
 
 def test_the_snapshot_date_appears():

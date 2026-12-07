@@ -1,0 +1,132 @@
+/* Home = the weekly briefing (owner 2026-12-04). Redesigned 2026-12-07 (N54, artifact "Home redesign
+   mockup"): the club's wine board -- controls, title, figures, verdict split, then one column per
+   day with its games (click = only that day's games below); white sheets under it. Condensed
+   display type for names and figures; IBM Plex Sans for everything else. */
+#v-home{--v-sign:#1E7A45;--v-mp:#56A83A;--v-mon:#DDA01C;--v-no:#C8372D;--v-un:#7C8591;--hm-ctl:#CDD1D7;--hm-pri:#1F5FA8;--hm-pri-soft:#E6EEF8;--hm-hi-soft:#E7F2EC;
+  --hm-wine:#5E0B16;--hm-wine2:#7A1220;--hm-pink:#F3C4CA;--hm-rose:#F3D9DC;--hm-disp:"Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+.hm-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0;background:var(--hm-wine);border-radius:12px 12px 0 0;padding:18px 28px 6px}
+.hm-gap{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.hm-seg{display:inline-flex;background:rgba(0,0,0,.28);border-radius:8px;padding:3px}
+.hm-seg[hidden]{display:none}
+.hm-seg button{font:inherit;font-size:15px;padding:7px 14px;border:0;border-radius:6px;background:none;color:var(--hm-rose);cursor:pointer;min-height:36px}
+.hm-seg button[aria-pressed=true]{background:#fff;color:var(--hm-wine);font-weight:600}
+.hm-bar .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+.hm-bar .btn:hover{background:rgba(255,255,255,.1)}
+#v-home .btn{min-height:36px}
+#v-home .btn.small{min-height:32px}
+/* the board */
+.hm-mast{background:var(--hm-wine);color:#fff;border-radius:0 0 12px 12px;overflow:hidden;margin-bottom:22px}
+.hm-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px 60px;align-items:end;padding:14px 28px 22px}
+.hm-mast h1{font:700 64px/0.92 var(--hm-disp);margin:0;color:#fff;letter-spacing:-.01em}
+.hm-dates{font:500 24px/1.2 var(--hm-disp);color:var(--hm-pink);margin-top:8px}
+.hm-figs{display:grid;border-left:1px solid rgba(255,255,255,.2)}
+.hm-fig{padding:0 18px;border-right:1px solid rgba(255,255,255,.2)}
+.hm-fig b{display:block;font:700 60px/1 var(--hm-disp);color:#fff}.hm-fig span{font-size:14px;color:var(--hm-rose)}
+.hm-fig.sign b{color:#7FE0A4}
+.hm-vb{grid-column:1/-1}
+.hm-track{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;background:rgba(0,0,0,.2)}
+.hm-track i{display:block;height:100%}
+.hm-vk{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:9px;font-size:14px;color:var(--hm-rose)}
+.hm-vk span{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.hm-vk i{width:10px;height:10px;border-radius:2px}.hm-vk b{color:#fff}
+.hm-late{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px;color:#F7D58B}
+.hm-late .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+/* the day columns */
+.hm-week{display:grid;grid-template-columns:repeat(var(--hm-cols,7),minmax(0,1fr));background:var(--hm-wine2)}
+.hm-dcol{font:inherit;border:0;background:transparent;color:#fff;text-align:left;padding:12px 12px 14px;border-right:1px solid rgba(255,255,255,.12);border-top:1px solid rgba(255,255,255,.12);min-height:140px;display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+.hm-dcol:hover:not(:disabled){background:rgba(255,255,255,.06)}
+.hm-dcol[aria-pressed=true]{background:#fff;color:var(--ink)}
+.hm-dcol[aria-pressed=true] .hm-dn{color:var(--red)}
+.hm-dcol:disabled{cursor:default}
+.hm-dcol.none .hm-dn{opacity:.4}
+.hm-dw{font-size:13px;opacity:.85}
+.hm-dn{font:700 38px/0.9 var(--hm-disp)}
+.hm-chip{font-size:12.5px;line-height:1.25;padding:4px 6px;border-radius:4px;background:rgba(0,0,0,.22);border-left:3px solid var(--red);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-chip.Video{border-left-color:#9EC1F0}
+.hm-dcol[aria-pressed=true] .hm-chip{background:#F4F5F7}
+.hm-dr{margin-top:auto;font-size:13px;opacity:.85}
+.hm-legend{display:flex;gap:16px;padding:8px 28px;background:var(--hm-wine2);border-top:1px solid rgba(255,255,255,.12);font-size:13px;color:var(--hm-rose)}
+.hm-legend i{display:inline-block;width:3px;height:12px;background:var(--red);margin-right:6px;vertical-align:-2px}
+.hm-legend i.v{background:#9EC1F0}
+/* cards */
+.hm-card{padding:22px 26px;margin-bottom:18px}
+.hm-sh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.hm-sh h2{font:700 30px/1 var(--hm-disp);margin:0}
+.hm-sub{color:var(--muted);font-size:14.5px}
+.hm-lead{margin:-6px 0 8px}
+.hm-mute{color:var(--muted);font-size:14px}
+.hm-wh{font-size:14px;color:var(--muted)}
+.hm-empty{color:var(--muted);padding:6px 0;margin:0}
+.hm-note{font-size:13.5px;color:var(--muted);margin:12px 0 0}
+.hm-vp{display:inline-block;font-size:13px;font-weight:600;border-radius:6px;padding:2px 9px;white-space:nowrap;color:#fff}
+.hm-vp.Sign{background:var(--v-sign)}.hm-vp.MP{background:var(--v-mp)}.hm-vp.Mon{background:var(--v-mon);color:#2A1E00}
+.hm-vp.No{background:var(--v-no)}.hm-vp.Un{background:var(--v-un)}.hm-vp.W{background:var(--hm-pri-soft);color:var(--hm-pri)}
+.hm-gr{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:4px;font:700 13px/1 var(--hm-disp);color:#fff;flex:none}
+.hm-gr.A{background:var(--v-sign)}.hm-gr.B{background:var(--v-mp)}
+.hm-gr.C{background:var(--v-mon);color:#2A1E00}.hm-gr.D{background:var(--v-no)}
+/* highlighted players: one row each, the scout's grade worn like a shirt number */
+.hm-card{padding:20px 0 6px}
+.hm-card>.hm-sh,.hm-card>.hm-lead,.hm-card>.hm-empty,.hm-card>.hm-note,.hm-card>.hm-tab{margin-left:24px;margin-right:24px}
+.hm-card>.hm-tab{width:calc(100% - 48px)}
+.hm-sheet{list-style:none;margin:0;padding:0}
+.hm-sheet li{display:grid;grid-template-columns:84px minmax(200px,1.3fr) repeat(3,minmax(76px,.45fr)) minmax(190px,1fr) auto;align-items:center;gap:16px;padding:12px 24px 12px 0;border-top:1px solid var(--line)}
+.hm-shirt{align-self:stretch;display:grid;place-items:center;background:var(--v-un);color:#fff;font:700 50px/1 var(--hm-disp);border-radius:0 8px 8px 0;min-height:70px}
+.hm-shirt.A{background:var(--v-sign)}.hm-shirt.B{background:var(--v-mp)}.hm-shirt.C{background:var(--v-mon);color:#2A1E00}.hm-shirt.D{background:var(--v-no)}
+.hm-nm{font:700 25px/1.05 var(--hm-disp)}
+.hm-nm .hm-vp{font-family:"IBM Plex Sans",sans-serif;vertical-align:4px;margin-left:4px}
+.hm-ps{color:var(--muted);font-size:14px;margin-top:3px}
+.hm-stat b{display:block;font:600 25px/1 var(--hm-disp)}.hm-stat span{font-size:13px;color:var(--muted)}
+.hm-sheet .hm-who{font-size:14px;color:var(--muted);line-height:1.35}.hm-sheet .hm-who b{color:var(--ink);font-weight:500}
+/* fixture lists */
+.hm-fx{list-style:none;margin:0;padding:0}
+.hm-fx>li{display:grid;grid-template-columns:72px minmax(0,1.2fr) 150px minmax(0,1.6fr);gap:18px;padding:12px 24px;border-top:1px solid var(--line);align-items:center}
+.hm-fx>li[hidden]{display:none}
+
+.hm-stub{text-align:center;border-right:1px solid var(--line);padding-right:12px;line-height:1.05}
+.hm-stub b{display:block;font:700 32px/0.95 var(--hm-disp)}
+.hm-ko b{font-size:24px;white-space:nowrap}.hm-stub span{font-size:13px;color:var(--muted)}
+.hm-match{font:600 22px/1.1 var(--hm-disp)}
+.hm-v{color:var(--muted);font-weight:500;margin:0 6px}
+.hm-ty{display:inline-block;font:600 12px/1 "IBM Plex Sans",sans-serif;border-radius:4px;padding:3px 7px;margin-right:8px;vertical-align:3px}
+.hm-ty.Live{background:var(--red-soft);color:var(--red)}.hm-ty.Video{background:var(--hm-pri-soft);color:var(--hm-pri)}
+.hm-who{font-size:15px}
+.hm-pl{display:flex;flex-wrap:wrap;gap:6px}
+.hm-pp{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;border:1px solid var(--line);border-radius:6px;padding:3px 4px 3px 9px;white-space:nowrap;color:var(--ink);text-decoration:none}
+a.hm-pp:hover{border-color:var(--ink)}
+.hm-pp.nv{padding-right:9px}
+.hm-filt{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--muted)}
+.hm-filt button{font:inherit;font-weight:600;border:0;background:none;color:var(--red);padding:0;cursor:pointer}
+.hm-sh>.btn{margin-left:auto}
+.hm-day{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;font-size:15px;padding:16px 0 6px;border-bottom:2px solid var(--ink);margin-top:6px}
+.hm-day:first-of-type{margin-top:0;padding-top:0}.hm-day span:last-child{color:var(--muted);font-weight:500;font-size:14px}
+/* players by position */
+.hm-tab{width:100%;border-collapse:collapse}
+.hm-tab th{font-size:13px;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.hm-tab td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:15px}
+.hm-tab td a{color:var(--ink);text-decoration:none}.hm-tab td a:hover{text-decoration:underline}
+.hm-tab .num{text-align:right}
+.hm-tab tr.grp td{background:var(--soft);font:700 17px/1.2 var(--hm-disp);padding:7px 10px}
+/* standouts */
+.hm-sl{list-style:none;margin:0 24px;padding:0;columns:2 420px;column-gap:34px;counter-reset:hm}
+.hm-sl li{break-inside:avoid;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hm-rk::before{counter-increment:hm;content:counter(hm);font:600 20px/1 var(--hm-disp);color:var(--muted)}
+.hm-sl a{color:var(--ink);text-decoration:none}.hm-sl a:hover{text-decoration:underline}
+.hm-top{font:700 26px/1 var(--hm-disp);white-space:nowrap;color:var(--ink)}
+.hm-rep{font-size:12px;font-weight:600;color:var(--red);margin-left:8px}
+@media (max-width:1280px){.hm-head{grid-template-columns:1fr}.hm-sheet li{grid-template-columns:72px minmax(0,1fr) repeat(3,76px);row-gap:6px}.hm-sheet .hm-who,.hm-sheet .hm-act{grid-column:2/-1}.hm-shirt{grid-row:span 2}}
+@media (max-width:1100px){.hm-fx>li{grid-template-columns:64px minmax(0,1fr) 130px}.hm-fx>li .hm-pl{grid-column:2/-1}}
+@media (max-width:860px){.hm-figs{grid-template-columns:repeat(2,minmax(0,1fr))!important;row-gap:14px}.hm-week{grid-template-columns:repeat(7,minmax(104px,1fr));overflow-x:auto}.hm-mast h1{font-size:52px}}
+/* Print or save as PDF: the briefing alone, colours kept */
+@media print{
+  @page{size:A4 portrait;margin:10mm}
+  nav,.infobar,.hm-bar,#hm-pos,#hm-lg,.hm-late .btn,.hm-act,.hm-sh .btn,.hm-filt button{display:none!important}
+  .hm-mast{border-radius:12px}
+  body,.page,main{background:#fff!important}
+  .app{display:block!important}
+  #v-home{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hm-mast,.hm-week,.hm-legend,.hm-shirt{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hm-legend{display:none}
+  .hm-card,.hm-mast{break-inside:avoid-page}
+  .hm-card{border:1px solid var(--line)}
+  .hm-sheet li,.hm-fx>li,.hm-tab tr,.hm-sl li{break-inside:avoid}
+  .hm-fx>li[hidden]{display:grid!important}
+}

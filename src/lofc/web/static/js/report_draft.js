@@ -12,7 +12,7 @@ export function hasWork(d) {
   if (!d || typeof d !== 'object') return false;
   const some = o => !!o && Object.values(o).some(v => v != null && String(v).trim() !== '');
   return some(d.text) || some(d.psych) || some(d.med) || (d.mband != null && d.mband !== '')
-    || (Array.isArray(d.avail) && d.avail.length > 0) || !!d.photo;
+    || d.avpct != null || !!d.photo;
 }
 
 /** The stored draft for this player-season, or null (none, unreadable or no storage). */

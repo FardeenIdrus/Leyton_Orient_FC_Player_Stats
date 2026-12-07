@@ -10,7 +10,7 @@ form.addEventListener('submit', async e => {
     await api('/api/change-password', {json: {
       password: document.getElementById('password').value,
       confirm: document.getElementById('confirm').value}});
-    window.location.href = '/players';
+    window.location.href = '/';          // Home, the landing page (owner 2026-12-04)
   } catch (ex) {
     err.textContent = (ex.body && ex.body.error) || 'Could not set the password.';
     err.hidden = false;

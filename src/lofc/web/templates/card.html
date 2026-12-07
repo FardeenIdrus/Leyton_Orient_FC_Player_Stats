@@ -15,7 +15,7 @@
     <div class="row tr2"><div class="skel" style="height:420px"></div><div class="skel" style="height:420px"></div></div>
   </div>
   <div id="card-body" hidden>
-    <div class="phead">
+    <div class="phead plate">
       <div>
         <div class="section-label" id="h-pos"></div>
         <h1 id="h-name"></h1>
@@ -28,6 +28,7 @@
       <div class="actions">
         <button class="btn primary" id="h-watch" type="button">☆ Add to watchlist</button>
         <button class="btn" id="h-similar" type="button" hidden>Find similar</button>
+        <a class="btn" id="h-report">Generate report</a>
         <a class="btn" id="h-tm" target="_blank" rel="noopener noreferrer" hidden>View on Transfermarkt ↗</a>
         <label class="rank-as" id="h-rank-wrap" hidden>Rank as <select id="h-rank" class="ctl"></select></label>
       </div>
@@ -43,11 +44,11 @@
         <div class="warn" id="r-adv" hidden></div>
         <div class="sw" id="r-sw"></div>
         <h3 id="cf-h"></h3><div class="sub" id="cf-sub"></div>
-        <div class="tiles" id="cf"></div>
+        <div class="strip" id="cf"></div>
         <p class="note" id="cf-note"></p>
       </div>
-      <div class="card" id="c-output"><h2 id="so-h"></h2><div class="sub" id="so-sub"></div><div class="tiles" id="so"></div><p class="note" id="so-cap"></p>
-        <h3>Impect scores</h3><div class="tiles two" id="im"></div><div id="im-pos"></div></div>
+      <div class="card" id="c-output"><h2 id="so-h"></h2><div class="sub" id="so-sub"></div><div class="strip" id="so"></div><p class="note" id="so-cap"></p>
+        <h3>Impect scores</h3><p class="note im-pool" id="im-pool"></p><ul class="im" id="im"></ul><div id="im-pos"></div></div>
     </div>
 
     <div class="card" id="c-games" hidden>

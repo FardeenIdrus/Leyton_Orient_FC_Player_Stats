@@ -134,10 +134,10 @@ function drawScouts(v) {
     + `<span class="note">${esc(x.date)}</span></div>`).join('');
 }
 
-function drawPhysical(v, withRadar = true, rows = availRows()) {
+function drawPhysical(v, withRadar = true, pct = avPct()) {
   const P = v.physical;
   $('p-sub').textContent = `Percentile vs ${P.vs}`;
-  drawAvail(v, rows);
+  drawAvail(v, pct);
   if (!withRadar) return;
   $('p-radar').classList.toggle('empty', !P.has_data);
   if (P.withheld) {          // not rated: no percentile shown as if real
@@ -152,18 +152,19 @@ function drawPhysical(v, withRadar = true, rows = availRows()) {
   }
 }
 
-/** Our figure and note, then the writer's own rows (kept in the draft; never sent). */
-function drawAvail(v, rows) {
+/** One figure (N53, owner 2026-12-07): the writer's % when he changed it, else ours. Our note
+ *  (matches missed) only goes with our own figure; no injury table. `pct`: undefined = ours,
+ *  '' = Not known, else 0-100. */
+function drawAvail(v, pct) {
   const A = v.availability;
-  $('p-avail').innerHTML = `<div class="v">${esc(A.figure)}</div><div class="note">${esc(A.note)}</div>`
-    + (rows.length ? '<table class="rp-avtab"><thead><tr><th>Dates</th><th>Injury</th><th>Matches missed</th></tr></thead><tbody>'
-      + rows.map(r => `<tr><td>${esc(r.dates)}</td><td>${esc(r.injury)}</td><td>${esc(r.missed)}</td></tr>`).join('')
-      + '</tbody></table>' : '');
+  const mine = pct !== undefined && pct !== (A.pct == null ? '' : String(A.pct));
+  const figure = !mine ? A.figure : pct === '' ? 'Not known' : `${pct}%`;
+  $('p-avail').innerHTML = `<div class="v">${esc(figure)}</div>` + (mine ? '' : `<div class="note">${esc(A.note)}</div>`);
 }
 
-function paint(v, {withRadar = true, rows = availRows()} = {}) {
+function paint(v, {withRadar = true, pct = avPct()} = {}) {
   drawHead(v); drawVerdict(v); drawSummary(v); drawTechnical(v); drawStyle(v); drawScouts(v);
-  drawPhysical(v, withRadar, rows);
+  drawPhysical(v, withRadar, pct);
   if (!scope) $('f-psych-band').textContent = v.psych_caption;
 }
 
@@ -172,23 +173,23 @@ function draw(v) {
   paint(v);
 }
 
-// ---- the writer's availability rows (in this page only) -----------------------------------
-const AV_FIELDS = [['dates', 'Dates (from–to)', 'text'], ['injury', 'Injury', 'text'],
-                   ['missed', 'Matches missed', 'number']];
-function availRows() {
-  return [...document.querySelectorAll('#f-avail .rp-avrow')].map(r =>
-    Object.fromEntries(AV_FIELDS.map(([k]) => [k, r.querySelector(`[data-av=${k}]`).value.trim()])))
-    .filter(r => r.dates || r.injury || r.missed);
+// ---- the writer's Availability (%) (in this page only; N53) ---------------------------------
+/** Pre-filled with our figure; the writer may change it. Whole numbers 0-100; anything else is
+ *  read as not entered. Returns undefined while it still shows our figure. */
+function avPct() {
+  const box = $('f-avpct');
+  if (!box || !view || box.dataset.edited !== '1') return undefined;
+  const raw = box.value.trim();
+  if (raw === '') return '';
+  const n = Math.round(Number(raw));
+  return Number.isFinite(n) ? String(Math.min(100, Math.max(0, n))) : undefined;
 }
-function addAvailRow(values = null) {
-  const row = document.createElement('div');
-  row.className = 'rp-avrow';
-  row.innerHTML = AV_FIELDS.map(([k, label, type]) =>
-    `<input class="ctl" type="${type}"${type === 'number' ? ' min="0"' : ''} data-av="${k}" placeholder="${label}" aria-label="${label}">`).join('')
-    + '<button class="btn small" type="button" data-action="av-del" aria-label="Remove row">✕</button>';
-  $('f-avail').appendChild(row);
-  if (values) AV_FIELDS.forEach(([k]) => { row.querySelector(`[data-av=${k}]`).value = values[k] ?? ''; });
-  else row.querySelector('input').focus();
+/** Our figure into the box, and the line saying when the injuries were scraped. */
+function fillAvail(v) {
+  const box = $('f-avpct');
+  box.value = v.availability.pct == null ? '' : String(v.availability.pct);
+  delete box.dataset.edited;
+  $('f-avasof').textContent = (v.form && v.form.avail_as_of) || '';
 }
 
 // ---- the photo (read and downscaled in the browser; never uploaded) ------------------------
@@ -346,8 +347,9 @@ async function printScale(v, body) {
  *  page's controls (photo picker, buttons, empty photo box). */
 async function reportFile(v, authored) {
   const copy = $('rp-sheet').cloneNode(true);
+  const pct = authored ? avPct() : undefined;     // read from the page's form, before `scope` points at the copy
   scope = copy;
-  try { paint(v, {withRadar: false, rows: authored ? availRows() : []}); } finally { scope = null; }
+  try { paint(v, {withRadar: false, pct}); } finally { scope = null; }
   copy.querySelectorAll('.rp-write2, .rdr-tools, #rp-photo-file, .rp-photo-add, #rp-photo-del')
     .forEach(e => e.remove());
   // on-screen help only (owner 2026-11-13): no ⓘ / ? icons, tooltips or hover targets in the file
@@ -406,7 +408,8 @@ function draftNow() {
     if (r.value) med[spec.medical[+r.dataset.med].text] = r.value;
   });
   const mb = document.getElementById('f-mband');
-  return {text, psych, med, mband: mb && mb.value ? mb.value : null, avail: availRows(), photo};
+  const pct = avPct();
+  return {text, psych, med, mband: mb && mb.value ? mb.value : null, avpct: pct === undefined ? null : pct, photo};
 }
 
 function saveDraft(ids = cur) {
@@ -441,7 +444,7 @@ function restoreDraft(ids) {
   });
   const mb = document.getElementById('f-mband');
   if (mb && d.mband != null && [...mb.options].some(o => o.value === String(d.mband))) mb.value = String(d.mband);
-  (Array.isArray(d.avail) ? d.avail : []).forEach(r => addAvailRow(r));
+  if (d.avpct != null) { $('f-avpct').value = d.avpct; $('f-avpct').dataset.edited = '1'; }
   if (d.photo) { photo = d.photo; showPhoto(); }
   return true;
 }
@@ -452,7 +455,7 @@ function resetDraft() {
   clearDraft(store, cur);
   formGen++;
   buildForm(spec);
-  $('f-avail').innerHTML = '';
+  if (view) fillAvail(view);
   photo = null; showPhoto();
   $('rp-draft-note').textContent = '';
   preview();
@@ -462,7 +465,8 @@ function resetDraft() {
 /** No report on screen: the body and the form's fields go (a fresh load of the URL has none). */
 function clearReport() {
   $('rp-body').hidden = true;
-  ['f-text', 'f-psych', 'f-med', 'f-avail'].forEach(id => { $(id).innerHTML = ''; });
+  ['f-text', 'f-psych', 'f-med'].forEach(id => { $(id).innerHTML = ''; });
+  $('f-avpct').value = ''; delete $('f-avpct').dataset.edited; $('f-avasof').textContent = '';
   photo = null; showPhoto();
   spec = null; view = null;
   formGen++;
@@ -491,7 +495,7 @@ async function load(ids, {follow = false} = {}) {
     }
     buildForm(v.form);   // a new player-season starts a blank form, then his stored draft if any
     formGen++;
-    $('f-avail').innerHTML = '';
+    fillAvail(v);
     $('rp-draft-note').textContent = '';
     status('');
     $('rp-body').hidden = false;
@@ -499,7 +503,7 @@ async function load(ids, {follow = false} = {}) {
     if (restoreDraft(ids)) {
       $('rp-draft-note').textContent = 'Draft restored';
       toggleForm(true);
-      drawAvail(v, availRows());
+      drawAvail(v, avPct());
       preview();
     }
   } catch (e) {
@@ -617,16 +621,13 @@ function wire() {
   window.addEventListener('pagehide', flushDraft);
   $('rp-dl').addEventListener('click', () => download(false));
   $('rp-dl-data').addEventListener('click', () => download(true));
-  // availability rows: drawn at once, never posted (stopPropagation keeps them out of preview())
-  const avail = $('f-avail');
-  const redrawAvail = () => { if (view) drawAvail(view, availRows()); saveDraftSoon(); };
-  avail.addEventListener('input', e => { e.stopPropagation(); redrawAvail(); });
-  avail.addEventListener('change', e => e.stopPropagation());
-  avail.addEventListener('click', e => {
-    const b = e.target.closest('[data-action=av-del]');
-    if (b) { b.closest('.rp-avrow').remove(); redrawAvail(); }
+  // Availability (%): drawn at once, never posted (stopPropagation keeps it out of preview())
+  const avBox = $('f-avpct');
+  avBox.addEventListener('input', e => {
+    e.stopPropagation(); avBox.dataset.edited = '1';
+    if (view) drawAvail(view, avPct()); saveDraftSoon();
   });
-  $('f-avail-add').addEventListener('click', () => addAvailRow());
+  avBox.addEventListener('change', e => e.stopPropagation());
   $('rp-photo-file').addEventListener('change', e => { pickPhoto(e.target.files[0]); e.target.value = ''; });
   $('rp-photo-del').addEventListener('click', () => { photo = null; showPhoto(); saveDraftSoon(); });
   onStateChange(s => { remember(); applyState(s); });

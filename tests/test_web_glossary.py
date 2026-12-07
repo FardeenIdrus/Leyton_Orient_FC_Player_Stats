@@ -58,3 +58,14 @@ def test_club_vs_league_terms_are_searchable_with_the_pages_wording():
     assert {"Our level", "Top-6 bar", "Gap", "Top-6 level"} <= set(terms)
     for k, v in cv.TERMS.items():
         assert terms[k] == v
+
+
+def test_definitions_use_the_full_width_of_the_page():
+    """Owner 2026-12-07 (N61): definitions filled only the left half on a wide screen (each
+    was capped at 920 px). No width cap on a definition now."""
+    import re
+    from pathlib import Path
+    import lofc.web
+    css = (Path(lofc.web.__file__).parent / "static" / "css" / "reference.css").read_text()
+    for rule in re.findall(r"\.gl-(?:text|row)\{([^}]*)\}", css):
+        assert "max-width" not in rule, rule

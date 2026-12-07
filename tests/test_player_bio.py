@@ -61,7 +61,7 @@ def test_a_player_with_nothing_to_say_is_dropped():
 def test_no_sources_returns_the_empty_shape():
     out = combine_sources(None, None)
     assert out.empty
-    assert list(out.columns) == ["player_id", "foot", "nationality", "contract_until"]
+    assert list(out.columns) == ["player_id", "foot", "nationality", "contract_until", "height_cm"]
 
 
 @pytest.fixture
@@ -85,14 +85,14 @@ def _row(engine, pid):
 def test_a_stored_value_is_never_overwritten(engine):
     with engine.begin() as c:
         c.execute(bio_fill_stmt(), [{"pid": 1, "ft": "left", "nat": "Brazil",
-                                    "con": None}])
+                                    "con": None, "hc": None}])
     assert _row(engine, 1) == {"foot": "right", "nationality": "England"}
 
 
 def test_a_gap_is_filled(engine):
     with engine.begin() as c:
         c.execute(bio_fill_stmt(), [{"pid": 2, "ft": "left", "nat": "Brazil",
-                                    "con": None}])
+                                    "con": None, "hc": None}])
     assert _row(engine, 2) == {"foot": "left", "nationality": "Brazil"}
 
 
@@ -100,7 +100,7 @@ def test_an_incoming_null_never_blanks_a_stored_value(engine):
     """The 11 Aug 2026 failure mode: one degraded source nulled 1,381 contract dates."""
     with engine.begin() as c:
         c.execute(bio_fill_stmt(), [{"pid": 1, "ft": None, "nat": None,
-                                    "con": None}])
+                                    "con": None, "hc": None}])
     assert _row(engine, 1) == {"foot": "right", "nationality": "England"}
 
 
@@ -123,7 +123,7 @@ def test_a_stored_contract_is_never_overwritten(engine):
         c.execute(text("UPDATE players SET contract_until = '2028-06-30' "
                        "WHERE player_id = 1"))
         c.execute(bio_fill_stmt(), [{"pid": 1, "ft": None, "nat": None,
-                                     "con": dt.date(2027, 1, 1)}])
+                                     "con": dt.date(2027, 1, 1), "hc": None}])
         got = c.execute(text("SELECT contract_until FROM players "
                              "WHERE player_id = 1")).scalar()
     assert str(got).startswith("2028-06-30")
@@ -134,7 +134,36 @@ def test_a_missing_contract_is_filled(engine):
     from sqlalchemy import text
     with engine.begin() as c:
         c.execute(bio_fill_stmt(), [{"pid": 2, "ft": None, "nat": None,
-                                     "con": dt.date(2027, 5, 31)}])
+                                     "con": dt.date(2027, 5, 31), "hc": None}])
         got = c.execute(text("SELECT contract_until FROM players "
                              "WHERE player_id = 2")).scalar()
     assert str(got).startswith("2027-05-31")
+
+
+
+# --- height (N63, owner 2026-12-07): Transfermarkt first, Impect fills the gaps ---------------
+from lofc.model.player_bio import height_cm_from_impect
+
+
+def test_impect_height_in_metres_becomes_whole_centimetres():
+    assert height_cm_from_impect(1.82) == 182
+    assert height_cm_from_impect(1.905) == 191
+    assert height_cm_from_impect(182) == 182          # already centimetres
+    for bad in (None, float("nan"), 0, 1.2, 2.4, 300):
+        assert height_cm_from_impect(bad) is None, bad
+
+
+def test_height_prefers_transfermarkt_and_impect_fills_the_rest():
+    tm = pd.DataFrame({"player_id": [1, 2], "height_cm": [180, None]})
+    im = pd.DataFrame({"player_id": [1, 2, 3], "height_cm": [175, 190, 185]})
+    out = combine_sources(tm, im).set_index("player_id")["height_cm"]
+    assert out.to_dict() == {1: 180, 2: 190, 3: 185}
+
+
+def test_a_stored_height_is_never_overwritten_by_impect(engine):
+    with engine.begin() as c:
+        c.execute(text("UPDATE players SET height_cm = 178 WHERE player_id = 1"))
+        c.execute(bio_fill_stmt(), [{"pid": 1, "ft": None, "nat": None, "con": None, "hc": 190},
+                                    {"pid": 2, "ft": None, "nat": None, "con": None, "hc": 190}])
+        got = dict(c.execute(text("SELECT player_id, height_cm FROM players")).all())
+    assert got == {1: 178, 2: 190}

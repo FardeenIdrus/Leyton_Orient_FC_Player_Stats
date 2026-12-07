@@ -126,9 +126,9 @@ def test_physical_radar_uses_the_glossary_names_in_the_report_order():
 
 def test_availability_figure_and_unknown():
     assert rp.view(_report())["availability"] == {
-        "figure": "92%", "note": "3 matches missed through injury, last two seasons."}
+        "figure": "92%", "pct": 92, "note": "3 matches missed through injury, last two seasons."}
     a = rp.view(_report(availability=None))["availability"]
-    assert a["figure"] == "Not known" and len(a["note"]) < 80
+    assert a["figure"] == "Not known" and a["pct"] is None and len(a["note"]) < 80
 
 
 def test_narrative_absent_present_and_authored():

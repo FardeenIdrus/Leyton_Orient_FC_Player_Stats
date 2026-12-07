@@ -10,6 +10,7 @@ import asyncio
 import datetime
 import html
 import logging
+import mimetypes
 import time
 import urllib.parse
 from pathlib import Path
@@ -21,6 +22,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from lofc.config import settings
+
+# Self-hosted fonts (2026-12-07): not every Python mimetypes table knows woff2.
+mimetypes.add_type("font/woff2", ".woff2")
 from lofc.dashboard import auth, login_throttle
 from lofc.web import pages
 from lofc.web.security import (
@@ -230,33 +234,12 @@ def create_app(*, users=None, secret: str | None = None, info_items=None,
         ready = warm_done()
         return JSONResponse({"ready": ready}, status_code=200 if ready else 503)
 
-    # Home: the club crest and one link per page in use (TASKS 2.36 U7).
-    _HOME_LINES = {
-        "players": "Rank every league's players by position",
-        "squads": "Squads, loans and contracts",
-        "compare": "Up to three players side by side",
-        "similar": "Any player's closest matches, and why",
-        "scout-reports": "The club's scouting sheet",
-        "watchlist": "Players the club is tracking",
-        "report": "One-page report to send",
-        "physical": "SkillCorner tracking data",
-    }
-
-    @app.get("/", include_in_schema=False, response_class=HTMLResponse)
-    async def root(request: Request, user: WebUser = Depends(current_user)):
-        allowed = {p.key for _, items in pages.nav_for(user.role, auth.can) for p in items}
-        links = [dict(path=pages.PAGES[k].path, title=pages.PAGES[k].title,
-                      group=pages.PAGES[k].group, line=line)
-                 for k, line in _HOME_LINES.items() if k in allowed]
-        home = pages.Page("home", "/", "Home", "")
-        return render(request, "home.html", **shell(request, user, "home", page=home, links=links))
-
     @app.get("/login", response_class=HTMLResponse)
     async def login_form(request: Request):
         user = read_session(request)
         if user is not None:
             return RedirectResponse("/change-password" if user.must_change_password
-                                    else "/players", status_code=303)
+                                    else "/", status_code=303)
         return render(request, "login.html", error=None)
 
     @app.post("/login")
@@ -280,7 +263,8 @@ def create_app(*, users=None, secret: str | None = None, info_items=None,
             else:
                 msg = "Incorrect username or password."
             return render(request, "login.html", status=401, error=msg)
-        target = "/change-password" if result.must_change_password else "/players"
+        # owner 2026-12-04 (N35): Home, the weekly briefing, is the landing page after login
+        target = "/change-password" if result.must_change_password else "/"
         response = RedirectResponse(target, status_code=303)
         issue_cookie(response, request, result.user_id, now, secret)
         return response
@@ -357,6 +341,8 @@ def create_app(*, users=None, secret: str | None = None, info_items=None,
     club_vs_league_api.mount(app, render, shell)
     from lofc.web.api import fixtures as fixtures_api
     fixtures_api.mount(app, render, shell)
+    from lofc.web.api import home as home_api
+    home_api.mount(app, render, shell)
 
     for page in pages.PAGES.values():
         register(page)

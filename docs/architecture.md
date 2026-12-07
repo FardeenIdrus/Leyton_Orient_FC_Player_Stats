@@ -91,7 +91,7 @@ is idempotent and recorded in `pipeline_runs`. The stage list is built at run ti
 | 16 | Valuation | `model.valuation` | `valuations` | always |
 | 17 | Identity | `model.identity` | `players.tm_player_id` and bio | always |
 | 18 | Load injuries | `store.injuries` | `player_injuries` | always (no-op if `injuries.csv` absent) |
-| 19 | Player bio | `model.player_bio` | `players.foot`, `players.nationality` (gap-fill only) | always |
+| 19 | Player bio | `model.player_bio` | `players.foot`, `players.nationality`, `contract_until`, `height_cm` (gap-fill only; height: Transfermarkt first, Impect player-list `height` fills the rest, 2026-12-07) | always |
 | 20 | Club scorecard | `model.scorecard_run` | `player_scorecards` (incl. `peer_pool`, `peer_pool_size`) | always |
 | 21 | Shortlists | `constrain.run` | `shortlists` | always |
 
@@ -172,7 +172,7 @@ the data changes.
 - `transfermarkt_common.py` — shared rate-limited HTTP client for all scrapers.
 - `transfermarkt_efl.py` — squad-page scrape (`LEAGUES` map).
 - `transfermarkt_loans.py` — loan-page scrape → `player_loans` and `loans.csv`.
-- `transfermarkt_injuries.py` — per-player injury-history scrape → `injuries.csv`.
+- `transfermarkt_injuries.py` — per-player injury-history scrape → `injuries.csv` (+ `injuries.meta.json` with the scrape day).
 - `scout_sheets.py` — read-only Google Sheets fetch and content hash.
 - `scout_reports.py`, `scout_lookup.py` — pure normalisation of the report and player-name tabs.
 - `impect_matches.py` — fixtures and per-match scores/KPIs for every UK & Irish league (plus cups in the licence, fixtures only) → `impect_matches`, `player_match_scores`; then `model.game_scoring` → `player_match_club`. Monitoring only.
@@ -201,7 +201,7 @@ the data changes.
 - `archetypes.py` — k-means style clusters (hidden; superseded by `styles.py`).
 - `valuation.py` — fair value and undervaluation (EFL 2025/26 only); `wage_check.py` — reconciles the wage grid against published payrolls.
 - `identity.py` — links players to Transfermarkt on the stored `tm_player_id`, else name + date of birth.
-- `player_bio.py` — fills foot and nationality from a per-field source order, never overwriting.
+- `player_bio.py` — fills foot, nationality, contract and height from a per-field source order, never overwriting.
 - `medical.py` — availability from injury history (evidence only, never a score).
 - `club_criteria.py` — the club's Psychological and Medical criteria per position.
 - `assessment_rules.py`, `scout_scores.py`, `assessment_status.py`, `assessed_refresh.py` — band rules, conflict resolution (signed-off wins), derived status, and recomputing `assessed_composite` after a save, sign-off or reject.
@@ -294,7 +294,7 @@ Schema source of truth: `src/lofc/store/models.py`; history in `alembic/versions
 |---|---|---|
 | `transfermarkt_squads` | one per registered squad member | Snapshot of every club's squad: position, DOB, height, foot, contract, market value, `scraped_at` |
 | `player_loans` | `tm_player_id` × club × season | Loans in, with parent club and `loan_ends`; `player_id` linked where known |
-| `player_injuries` | one per injury spell | Season, raw wording, category, dates, days out, games missed, `source` |
+| `player_injuries` | one per injury spell | Season, raw wording, category, dates, days out, games missed, `source`, `scraped_on` (the Transfermarkt scrape day, from `injuries.meta.json` beside the CSV, else the CSV's file date; the report form shows the newest) |
 | `scout_reports` | one per JotForm submission | Scout, fixture, positions (scout's own codes), grade, verdict, comments; `player_id` nullable |
 | `scout_player_lookup` | one per sheet row | The form's player list with DOB, used for linking |
 | `scout_sync` | one per sync that ran | Content digest, counts, `changed`; freshness record and cache key for scout data |
@@ -314,7 +314,7 @@ Schema source of truth: `src/lofc/store/models.py`; history in `alembic/versions
 | `scout_criterion_scores` | assessment × criterion | Per-criterion 1–5 score or pass/fail |
 | `watchlist` | player × league × season | Stage, note, who added him, snapshot; foreign key to `players` |
 | `watchlist_dismissed` | one per dismissed suggestion | A "Suggested from scout reports" entry someone dismissed (keyed by the report) |
-| `fixture_assignments` | one per game | The scout for a game: a user, or any typed name (`scout_name`) |
+| `fixture_assignments` | one per game | The scout for a game: a user, or any typed name (`scout_name`); `how` = Live / Video (2026-12-04, Home) |
 | `manual_fixtures` | one per game added by hand | Cup / friendly games outside the licence |
 | `fixture_watch` | game × player | The players the game's scout is to watch (unassigning clears them) |
 | `scout_report_links` | one per report | A person's confirmed player for a scout report; the relink stage keeps it |

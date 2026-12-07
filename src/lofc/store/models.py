@@ -670,6 +670,9 @@ class PlayerInjury(Base):
     source: Mapped[str] = mapped_column(String, server_default="transfermarkt")
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, server_default=func.now())
     entered_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    # The day Transfermarkt was scraped for this row (N53, owner 2026-12-07) -- not the day it
+    # was loaded (`created_at`): a reload of an old file must not make old data look new.
+    scraped_on: Mapped[datetime.date | None] = mapped_column(Date, nullable=True)
 
 
 # The curated SkillCorner physical metrics, shared by the team and player tables.
@@ -1159,7 +1162,7 @@ class ImpectMatch(Base):
 class PlayerMatchScore(Base):
     """A player's IMPECT, Offensive and Defensive IMPECT in one match -- raw match totals (owner
     2026-11-23: Impect's default view) -- and each game's percentile within league + season +
-    position over games of 45+ minutes. MONITORING ONLY: never read by scoring (P11)."""
+    position over games of 20+ minutes. MONITORING ONLY: never read by scoring (P11)."""
 
     __tablename__ = "player_match_scores"
     __table_args__ = (UniqueConstraint("match_id", "impect_player_id", name="uq_player_match_scores"),)
@@ -1184,7 +1187,7 @@ class PlayerMatchScore(Base):
 class PlayerMatchClub(Base):
     """The club's own per-game Performance / Physical / Overall (owner 2026-11-23, N21;
     `lofc.model.game_scoring`). perf / phys: {metric: {"v": value scored, "n": game total,
-    "d": denominator}}; metric_pcts: {metric: percentile in the pool of 45+ minute games at
+    "d": denominator}}; metric_pcts: {metric: percentile in the pool of 20+ minute games at
     the position}. DISPLAY ONLY -- nothing in scoring reads it (P11)."""
 
     __tablename__ = "player_match_club"
@@ -1222,6 +1225,7 @@ class FixtureAssignment(Base):
     scout_name: Mapped[str | None] = mapped_column(String, nullable=True)     # a typed name (no account)
     assigned_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     assigned_at: Mapped[datetime.datetime] = mapped_column(DateTime, server_default=func.now())
+    how: Mapped[str | None] = mapped_column(String, nullable=True)            # "Live" / "Video" (N47)
 
 
 class ManualFixture(Base):

@@ -293,7 +293,8 @@ STATIC_JS = r"""
       if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1
           && !/auto|scroll/.test(s.overflowX)
           && !(s.overflowX === 'hidden' && s.textOverflow === 'ellipsis'))
-        res.overflow.push('scrollWidth ' + e.scrollWidth + ' > clientWidth ' + e.clientWidth + ': ' + name(e));
+        res.overflow.push('scrollWidth ' + e.scrollWidth + ' > clientWidth ' + e.clientWidth + ': ' + name(e)
+          + (card.id ? ' in #' + card.id : ''));
       const r = e.getBoundingClientRect();
       if ((r.right > cr.right + 1 || r.left < cr.left - 1) && !clipped(e, card))
         res.overflow.push('beyond card by ' + Math.round(Math.max(r.right - cr.right, cr.left - r.left))

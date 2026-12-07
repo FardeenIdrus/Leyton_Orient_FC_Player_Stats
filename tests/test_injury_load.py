@@ -50,7 +50,7 @@ def test_frame_columns_match_the_table(tmp_path):
     frame = injury_frame(path, PLAYERS)
     assert set(frame.columns) == {
         "player_id", "tm_player_id", "season_label", "injury_type_raw", "injury_category",
-        "date_from", "date_until", "days_out", "games_missed", "source"}
+        "date_from", "date_until", "days_out", "games_missed", "source", "scraped_on"}
 
 
 # --------------------------------------------------------------------------
@@ -263,3 +263,37 @@ def test_the_guard_does_not_fire_on_an_ordinary_transfer_window_shrink():
 
     assert touched == 1
     assert stored_transfermarkt_rows(engine) == 400          # 399 departed players untouched
+
+
+
+# ---- N53: the scrape date travels with the file ----------------------------------------------
+def test_scrape_date_comes_from_the_meta_file(tmp_path):
+    import datetime as dt
+    import json
+    from lofc.store.injuries import scrape_date
+    path = _write_csv(tmp_path, [{"tm_player_id": 111}])
+    (tmp_path / "injuries.meta.json").write_text(json.dumps({"scraped_on": "2026-12-07"}))
+    assert scrape_date(path) == dt.date(2026, 12, 7)
+
+
+def test_scrape_date_falls_back_to_the_file_date(tmp_path):
+    import datetime as dt
+    import os
+    from lofc.store.injuries import scrape_date
+    path = _write_csv(tmp_path, [{"tm_player_id": 111}])
+    t = dt.datetime(2026, 8, 24, 16, 26).timestamp()
+    os.utime(path, (t, t))
+    assert scrape_date(path) == dt.date(2026, 8, 24)
+
+
+def test_every_loaded_row_carries_the_scrape_date(tmp_path):
+    import datetime as dt
+    import json
+    path = _write_csv(tmp_path, [{
+        "tm_player_id": 111, "season_label": "25/26", "injury_type_raw": "Hamstring injury",
+        "injury_category": "hamstring", "date_from": "2025-08-18", "date_until": "2025-08-26",
+        "days_out": 9, "games_missed": 2,
+    }])
+    (tmp_path / "injuries.meta.json").write_text(json.dumps({"scraped_on": "2026-12-07"}))
+    frame = injury_frame(path, PLAYERS)
+    assert list(frame["scraped_on"]) == [dt.date(2026, 12, 7)]

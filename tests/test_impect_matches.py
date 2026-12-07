@@ -64,9 +64,9 @@ def test_parse_player_scores_sums_positions_and_takes_the_longest():
     assert by.loc[200, "minutes"] == 10.0 and list(rows["match_id"].unique()) == [7]
 
 
-def test_percentile_is_the_share_of_the_positions_45_minute_games_he_beats():
+def test_percentile_is_the_share_of_the_positions_20_minute_games_he_beats():
     f = pd.DataFrame({"competition_id": 4, "season_id": 319, "position_group": "Winger",
-                      "minutes": [90, 90, 90, 90, 90, 30],
+                      "minutes": [90, 90, 90, 90, 90, 15],
                       "impect": [1.0, 2.0, 3.0, 4.0, 5.0, 9.0],
                       "offensive": [5.0, 4.0, 3.0, 2.0, 1.0, 0.0],
                       "defensive": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]})
@@ -167,3 +167,26 @@ def test_cup_pull_writes_fixtures_and_makes_no_match_calls():
     assert api.calls == ["/iterations/2227/matches", "/iterations/2227/squads"]
     row = pd.read_sql("SELECT home_name, away_name, competition_id FROM impect_matches", e).iloc[0]
     assert (row["home_name"], row["away_name"], row["competition_id"]) == ("Leyton Orient", "Arsenal FC", 10040)
+
+
+def test_rescore_reworks_every_stored_league_season_without_the_api(monkeypatch):
+    """N38 (2026-12-04): after the minutes rule changes, every stored league season is re-rated
+    from what is stored -- percentiles and the club per-game scores -- with no Impect call."""
+    import sqlalchemy as sa
+    from sqlalchemy.pool import StaticPool
+    from lofc.store.models import Base
+    e = sa.create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(e)
+    rows = pd.DataFrame({"match_id": [1, 2, 3, 4], "impect_player_id": [11, 12, 13, 14], "player_id": [1, 2, 3, 4],
+                         "competition_id": 4, "season_id": 319, "squad_id": 10, "position_group": "Winger",
+                         "minutes": [90.0, 90.0, 90.0, 25.0], "impect": [1.0, 2.0, 3.0, 9.0],
+                         "offensive": [1.0, 2.0, 3.0, 9.0], "defensive": [1.0, 2.0, 3.0, 9.0],
+                         "impect_pct": [None] * 4, "offensive_pct": [None] * 4, "defensive_pct": [None] * 4})
+    rows.to_sql("player_match_scores", e, if_exists="append", index=False)
+    club = []
+    monkeypatch.setattr(im, "write_club", lambda eng, c, s, new, ids, phys, link: club.append((c, s, new, ids, phys)) or 0)
+    out = im.rescore(e)
+    assert out == [{"league": (4, 319), "rows": 4}]
+    assert club == [(4, 319, None, [], None)]                       # stored KPIs and physical, re-rated
+    got = pd.read_sql("SELECT match_id, impect_pct FROM player_match_scores ORDER BY match_id", e)
+    assert got["impect_pct"].tolist()[3] == 100.0                   # the 25-minute game is in the pool now

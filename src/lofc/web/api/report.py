@@ -113,6 +113,27 @@ async def season_players(request: Request, user: WebUser = Depends(current_user)
     return Response(body, media_type="application/json")
 
 
+def _injuries_scraped_on():
+    """The last Transfermarkt injury scrape, cached per data version (N53)."""
+    from lofc.dashboard import loaders as L
+    return _scraped_on(L.web_data_version())
+
+
+@functools.lru_cache(maxsize=4)
+def _scraped_on(version: str):
+    from lofc.dashboard import loaders as L
+    from lofc.store.injuries import last_scrape
+    try:
+        return last_scrape(L.get_engine())
+    except Exception:                                   # noqa: BLE001 -- a missing date shows no line
+        return None
+
+
+def _avail_as_of() -> str | None:
+    d = _injuries_scraped_on()
+    return f"Transfermarkt injuries last updated {d.day} {d:%b %Y}" if d else None
+
+
 @router.get("/api/report/{player_id}/{competition_id}/{season_id}")
 async def report_json(player_id: int, competition_id: int, season_id: int, request: Request,
                       user: WebUser = Depends(current_user)):
@@ -130,6 +151,7 @@ async def report_json(player_id: int, competition_id: int, season_id: int, reque
             return out
         out = core.view(base, _ids(player_id, competition_id, season_id))
         out["form"] = core.form_spec(base.position)
+        out["form"]["avail_as_of"] = _avail_as_of()
         out["scouts"] = core.player_scout_verdicts(player_id)
         return out
     return await run_in_threadpool(_page_answer, build)

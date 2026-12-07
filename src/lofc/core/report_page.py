@@ -227,10 +227,11 @@ def _physical(d: D.ReportData, vs: str, withheld: bool = False) -> dict:
 
 
 def _availability(d: D.ReportData) -> dict:
+    # `pct` pre-fills the writer's Availability (%) box (N53, owner 2026-12-07)
     if d.availability is not None:
-        return {"figure": f"{d.availability * 100:.0f}%",
+        return {"figure": f"{d.availability * 100:.0f}%", "pct": int(f"{d.availability * 100:.0f}"),
                 "note": f"{d.matches_missed} matches missed through injury, last two seasons."}
-    return {"figure": "Not known",
+    return {"figure": "Not known", "pct": None,
             "note": "No injury record; minutes do not confirm availability either way."}
 
 

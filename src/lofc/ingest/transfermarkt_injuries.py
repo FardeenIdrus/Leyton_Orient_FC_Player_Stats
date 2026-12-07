@@ -307,6 +307,9 @@ def scrape(ids: list[int], force: bool = False, sample: bool = False) -> int:
         print(f"Backed up the previous CSV to {saved}", flush=True)
     partial.replace(out)
     progress.unlink(missing_ok=True)
+    # The scrape day travels with the file (N53): `store.injuries` stores it, the report shows it.
+    import json
+    out.with_suffix(".meta.json").write_text(json.dumps({"scraped_on": datetime.now().date().isoformat()}))
     return ScrapeResult(written, failed)
 
 

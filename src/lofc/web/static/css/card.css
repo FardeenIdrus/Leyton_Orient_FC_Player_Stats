@@ -152,11 +152,11 @@ table.rated .chip{min-width:0;padding:3px 7px;font-size:13.5px}
 #at th.col-vs-ours{white-space:nowrap}
 #ph table.phys .chip{min-width:0;padding:3px 6px;font-size:13.5px}
 @media (max-width:1380px){
-  .phys col.pc-metric{width:24%}.phys.novs col.pc-metric{width:33.5%}
+  .phys col.pc-metric{width:22.5%}.phys.novs col.pc-metric{width:33.5%}
   .phys col.pc-all-phases{width:13%}
   .phys col.pc-in-possession,.phys col.pc-out-of-possession{width:14.5%}
   .phys col.pc-percentile{width:15.5%}
-  .phys col.pc-vs-ours{width:9.5%}
+  .phys col.pc-vs-ours{width:11%}   /* "+15.61" needs 47 px at 1280 */
   .phys col.pc-band{width:9%}
   #ph .vs,#po .vs{font-size:12px}
   #ph table.phys td,#ph table.phys th,#po table.phys td,#po table.phys th{padding:7px 3px;font-size:13.5px}
@@ -248,3 +248,107 @@ table.gd-tbl .pb b{width:30px;text-align:right;font-size:14px}
 .gp-counts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .gp-counts .c{font-weight:700;font-size:13px;border-radius:5px;padding:2px 8px}
 .gp-counts .t{background:#E7F2EC;color:var(--hi)}.gp-counts .a{background:#F6EFD9;color:#7A5B00}.gp-counts .l{background:#FBEAE9;color:var(--lo)}
+
+/* ---- N58 redesign (owner 2026-12-07, club_docs/design/mockup_card_v2.html) ----------------
+   The player's plate in the club's wine, then the numbers in ruled rows; condensed type for
+   names, headings and figures (Barlow Condensed if installed; system condensed otherwise). */
+#v-card{--wine:#5E0B16;--wine2:#7A1220;--pink:#F3C4CA;--rose:#F3D9DC;
+  --disp:"Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+#v-card .card h2{font:700 25px/1.05 var(--disp);margin:0 0 4px}
+#v-card .card h3{font:700 20px/1.05 var(--disp);margin:20px 0 6px}
+
+/* the plate */
+.phead.plate{background:var(--wine);color:#fff;padding:24px 28px 22px}
+.plate #h-pos{color:var(--pink);font-size:14px;text-transform:none;letter-spacing:0;font-weight:500}
+.plate h1,.phead.plate h1{font:700 60px/.95 var(--disp);margin:4px 0 2px;color:#fff;letter-spacing:0}
+.plate .meta{font:500 22px/1.2 var(--disp);color:var(--rose)}
+.plate .reg{gap:4px 34px;margin-top:16px}
+.plate .reg div{font-size:13px;color:var(--pink)}
+.plate .reg b{font:600 26px/1.05 var(--disp);color:#fff}
+.plate .reg b.absent{font-family:inherit;font-style:italic;font-weight:400;font-size:15px;line-height:1.6;color:var(--pink)}
+.plate .st{background:rgba(255,255,255,.14);color:#fff}
+.plate .st b{color:#fff}
+.plate .st.exp{background:#fff;color:var(--wine)}.plate .st.exp b{color:var(--wine)}
+.plate .st.loan{background:rgba(255,255,255,.14);color:#fff}
+.plate .mbp .bar{background:rgba(255,255,255,.18);height:8px}
+.plate .note,.plate .mbp .note{color:var(--rose)}
+.plate .mbp .note b{color:#fff}
+.plate .info{background:rgba(255,255,255,.1);border-left-color:#fff;color:#fff}
+.plate .info a,.plate .note a{color:#fff}
+.plate .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.plate .btn:hover{background:rgba(255,255,255,.1)}
+.plate .btn.primary{background:#fff;color:var(--wine);border-color:#fff;font-weight:600}
+.plate .rank-as{color:var(--pink)}
+.plate :focus-visible{outline-color:#fff}
+
+/* three ratings in one row, no boxes inside the box */
+#r-tiles.scores{grid-template-columns:1.3fr 1fr 1fr;gap:0;margin-top:14px}
+#r-tiles .score,#r-tiles .score.main{background:none;box-shadow:none;border-radius:0;padding:0 18px;border-left:1px solid var(--line);gap:4px}
+#r-tiles .score:first-child{padding-left:0;border-left:0}
+#r-tiles .score .k{font-size:14px;font-weight:500}
+#r-tiles .score .v .chip{font:700 40px/1 var(--disp);padding:6px 12px 4px;border-radius:8px;min-width:0}
+#r-tiles .score.main .v .chip{font-size:56px}
+#r-tiles .score .x{font-size:14px;color:var(--ink)}
+#r-tiles .score .x b{font-weight:600}
+
+/* Strengths / Watch-outs: two lists */
+#c-rating .sw{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+#c-rating .sw .sw-col{color:var(--ink);font-weight:400}
+.sw-col h4{margin:0 0 6px;font-size:14px;font-weight:600}
+.sw-col.g h4{color:var(--hi)}.sw-col.r h4{color:var(--lo)}
+.sw-list{list-style:none;margin:0;padding:0}
+.sw-list li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line);font-size:14px}
+.sw-list li b{font:600 19px/1 var(--disp)}
+
+/* ruled figure strips */
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:10px}
+.strip>div{padding:10px 14px;border-left:1px solid var(--line)}
+.strip>div:first-child{border-left:0;padding-left:0}
+.strip span{display:block;font-size:13px;color:var(--muted)}
+.strip b{font:600 30px/1.1 var(--disp)}
+.strip:empty{display:none}
+
+/* Impect scores: one row per score */
+.im-pool{margin:0 0 6px;font-size:14px}
+.im{list-style:none;margin:0 0 10px;padding:0}
+.im li{display:grid;grid-template-columns:140px 56px minmax(80px,1fr) auto;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.im li:last-child{border-bottom:1px solid var(--line)}
+.im li.none{display:block;color:var(--muted);font-size:14px}
+.im .nm{font-weight:600}
+.im .nm.lead{font:700 21px/1 var(--disp)}
+.im .v{font:600 26px/1 var(--disp);text-align:right}
+.im .bar{height:8px;background:var(--track);border-radius:4px;overflow:hidden}
+.im .bar i{display:block;height:100%;background:var(--wine2)}
+.im .t{font-size:13.5px;line-height:1.3;text-align:right;white-space:nowrap}
+.im .t span{color:var(--muted)}
+
+@media (max-width:1280px){.plate h1,.phead.plate h1{font-size:50px}#r-tiles .score.main .v .chip{font-size:46px}#r-tiles .score .v .chip{font-size:34px}}
+@media (max-width:900px){
+  #r-tiles.scores{grid-template-columns:1fr}
+  #r-tiles .score,#r-tiles .score.main{border-left:0;padding:10px 0;border-top:1px solid var(--line)}
+  #r-tiles .score:first-child{border-top:0}
+  #c-rating .sw{grid-template-columns:1fr}
+  .im li{grid-template-columns:120px 50px 1fr}.im .t{grid-column:1/-1;text-align:left}
+  .strip{grid-auto-flow:row;grid-template-columns:1fr 1fr}
+  .strip>div:nth-child(odd){border-left:0;padding-left:0}
+}
+@media print{.phead.plate{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* N60 (owner 2026-12-07, option A, artifact "Packing zones pitch mockup"): the pitch fills its
+   section as before, and its height follows its width, so a wider section makes it taller
+   rather than a squashed rectangle. */
+#c-zones{container-type:inline-size}
+#c-zones .pitch{height:min(100cqw,560px);grid-template-rows:repeat(5,minmax(0,1fr)) 34px}   /* square, at most 560 tall */
+
+/* N56 by position (owner 2026-12-07): value over Better than and Rank, per position */
+.im-bph{font-size:14px;font-weight:600;margin:16px 0 2px;font-family:inherit}
+.im-bp{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.im-bp th{font-weight:500;color:var(--muted);text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:bottom;white-space:normal}
+.im-bp th:first-child{text-align:left}
+.im-bp td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;text-align:right}
+.im-bp td:first-child{text-align:left;font-weight:600}
+.im-bp td:first-child span{display:block;font-weight:400;font-size:13px;color:var(--muted)}
+.im-bp td.c b{font:600 21px/1.1 var(--disp);display:block}
+.im-bp td.c span{display:block;font-size:12.5px;line-height:1.35;white-space:nowrap;color:var(--muted)}
+.im-bp td.c span:first-of-type{color:var(--ink)}
+.im-bp td.c span.mu{color:var(--muted)}

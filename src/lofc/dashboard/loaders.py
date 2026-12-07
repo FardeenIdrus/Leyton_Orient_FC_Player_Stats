@@ -120,7 +120,10 @@ _SCORECARD_TABLES = _CORE_TABLES + ("player_scorecards",)
 # does not change the tokens above (`_hash_stats` keeps only the tables asked for).
 _WEB_TABLES = _SCORECARD_TABLES + ("player_detail_metrics", "scout_reports",
                                    "scout_assessments", "transfermarkt_squads",
-                                   "skillcorner_match_counts", "impect_squad_minutes")
+                                   "skillcorner_match_counts", "impect_squad_minutes",
+                                   # per-game scores (Fixtures form, Home): a rebuild of them alone
+                                   # must reach the page (N38, 2026-12-04)
+                                   "player_match_scores", "player_match_club")
 
 
 def _hash_stats(stats: pd.DataFrame, postmaster_start: str, tables) -> str:

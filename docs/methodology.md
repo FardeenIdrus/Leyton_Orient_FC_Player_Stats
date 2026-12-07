@@ -456,8 +456,8 @@ Never part of a rating (register P11). Code: `ingest/impect_matches.py`, `core/g
 |---|---|
 | Leagues | Championship, League One, League Two, National League, Premier League 2 — the season being played |
 | Data | Impect's per-match player scores: IMPECT, Offensive IMPECT and Defensive IMPECT (packing), **raw match totals** (Impect's default view, not scaled to 90; owner 2026-11-23). Positions summed; his position = the one played longest |
-| Percentile | Per score, per game: the share of the OTHER games of 45+ minutes at that position (our position groups) in that league season with a strictly lower score — "better than X%" |
-| Level | On the whole-number % shown: Top above 80, Low below 20, Average between (Impect's bands). A game under 45 minutes is shown hollow and not counted |
+| Percentile | Per score, per game: the share of the OTHER games of 20+ minutes at that position (our position groups) in that league season with a strictly lower score — "better than X%" |
+| Level | On the whole-number % shown: Top above 80, Low below 20, Average between (Impect's bands). A game under 20 minutes is shown hollow and not counted |
 | Player page | Last 10 games, % on every dot, IMPECT / Offensive / Defensive switch, Top / Average / Low counts |
 | Watchlist | "Last 5" = IMPECT % of his last five counted games, newest on the right; "In form" = Top in 3 or more of them |
 | Linking | Impect player ids → ours with the same linkage as every other Impect step; unlinked players kept with no player_id |
@@ -476,10 +476,10 @@ Code: `model/game_scoring.py`, `ingest/impect_matches.py` (step 4), `core/game_p
 |---|---|
 | Data | Impect `/matches/{id}/player-kpis` (game totals; a KPI not listed = none happened) and SkillCorner `get_physical` without `group_by` (one row per player per game; rows failing SkillCorner's physical check are left out). SkillCorner rows join on our player + game date |
 | Metrics | Every Performance and Physical metric of his position, built as the season metric is (`impect_map`, `skillcorner_map`): rates per 90 of that game; ratios from that game's counts. A ratio with nothing to divide by (no aerial duels) and top-5 peak speed (no per-game value) are left out — never estimated |
-| Pool | Every game of 45+ minutes at that position (the midfield fallback as in §5) in that league season |
+| Pool | Every game of 20+ minutes at that position (the midfield fallback as in §5) in that league season |
 | Bands | Metric percentile (mid-rank, as the season scoring) → 1–5 band → the club's weights → Performance, Physical; Overall = Performance 65 : Physical 35 |
 | Shown % | "Better than X%" of the other pool games, as for Impect's scores; Top above 80, Low below 20 |
-| Under 45 min | Values shown, no rating |
+| Under 20 min | Values shown, no rating |
 | Player page | Overall / Performance / Physical / Impect tabs; click a game → every metric: game value, per 90, %, band, weight, source; Excel: every game this season + a Sources sheet |
 
 ## 6g. Fixtures: which games to watch and why (owner 2026-11-27, phase 5) — display only
@@ -494,6 +494,7 @@ latest game). Signals per player (`core/fixtures.py`):
 | Scout verdict | Any of his reports (all are listed); **Scouts disagree** = Sign or Monitor Priority and Don't sign |
 | In form | Top (club Overall per game better than 80% of games at his position) in 3+ of his last 5 rated games, or 6+ of his last 10 |
 | Rising | Average "better than %" of his last 5 rated games at least 20 points above the 5 before (needs 10) |
+| IMPECT form (N46) | The same In form and Rising rules on Impect's own per-game IMPECT "better than %" (20+ min); its own filter row; "Last 5 games" shows both, one line each (Overall, IMPECT) |
 | Breaking through | Under 23; 200+ minutes in his club's last 5 games and at least double the 5 before |
 | Minutes up | The same minutes rule at any age |
 | Not seen yet | Season Overall 3.5+ in his own league and no scout report (not shown when a report may be about him) |
@@ -507,19 +508,31 @@ fixtures only (its game scores would compare clubs of different leagues).
 
 Players in a game are listed in a stated order: watchlist, Sign / Monitor Priority, scouts
 disagree, most reasons to watch, season Overall (no hidden weights). **Past 3 weeks:** a
-**standout** had a Top game there (better than 80% of games at his position, 45+ min); a
+**standout** had a Top game there (better than 80% of games at his position, 20+ min); a
 standout with no scout report at all is marked **Never scouted** (the same rule as the Never
 scouted filter; owner 2026-12-04 removed the earlier "missed" label). By scout lists, per game,
 the players each scout reported (verdict, season Overall, and his "better than %" in that game,
-45+ min) and the standouts nobody reported. Form, Rising, Minutes up and season Overall are always
+20+ min) and the standouts nobody reported. Form, Rising, Minutes up and season Overall are always
 **current** (his latest games), also in Past 3 weeks -- not as they stood before that game
 (owner 2026-12-04). The same signals filter the Players page (this season, UK & Irish
 leagues; ranked players keep their season rank).
 
 **Scout plans (owner 2026-11-30, N33).** The head of recruitment assigns a scout to a game (a
-user or any typed name) and ticks the players he is to watch; Sign / Monitor Priority players
+drop-down of the scouts on the scout reports, or "Assign a new scout…" to type a name; N51) and ticks the players he is to watch; Sign / Monitor Priority players
 are pre-ticked on assigning. Each scout's plan downloads as its own Excel (one file per scout,
 so no scout sees another's games); a scout login sees only his own games.
+Columns (2026-12-04, N45): the file for a scout = Scout, Club, Player, Position, Age, Season
+Overall; the all-scouts file = Player, Club, Position, Age, Last 5 games, Season Overall,
+Previous reports.
+
+**Home: the weekly briefing (2026-12-04, N35 / N47 / N48).** Previous week = scout reports on
+games in the 7 (or 14) days before today, by match date; reports filed in that range for earlier
+games are counted, not listed. A game = one scout at one match (Live or Video from his report).
+Highlighted = every Sign verdict, one card per player (his best grade; how many Sign reports).
+Overall (season objective_composite), In the game (club per-game score, 20+ min) and the scout's
+grade are shown side by side, never combined. Standouts = a Top game in the range by a player not
+on the watchlist and never scouted, 2+ Top games first. Upcoming = assigned games only, with Live
+or Video as chosen on Fixtures (a new assignment starts Live). A scout sees only his own games.
 
 ## 7. Season shown
 

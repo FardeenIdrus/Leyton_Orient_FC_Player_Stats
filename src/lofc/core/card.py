@@ -960,31 +960,125 @@ def _physical_block(row, mv_row, prow, position: str, orient: dict, n_orient: in
             "caption": "Per 90 minutes played. Metres per minute is a rate."}
 
 
-def _impect_block(row) -> dict:
+# The page's Impect rows (owner 2026-12-07, N56): IMPECT first, then its two halves.
+IMPECT_ROWS = ["impect", "offensive", "defensive"]
+
+
+def score_standing(pool: pd.DataFrame, player_id: int, metric: str) -> dict | None:
+    """His place on one Impect score among rankable players of his position in the league
+    pool: rank (ties share the higher), pool size, and how many are strictly below him.
+    None when he is not rankable (under the minutes) or not in the pool."""
+    sub = pool[pool["metric"] == metric]
+    mine = sub[sub["player_id"] == player_id]
+    if mine.empty or not bool(mine["rankable"].iloc[0]) or pd.isna(mine["value_p90"].iloc[0]):
+        return None
+    group = mine["position_group"].iloc[0]
+    peers = sub[(sub["position_group"] == group) & sub["rankable"].astype(bool)]["value_p90"].dropna()
+    v = float(mine["value_p90"].iloc[0])
+    return {"rank": int((peers > v).sum()) + 1, "n": int(len(peers)), "below": int((peers < v).sum())}
+
+
+def better_than_text(below: int, n: int) -> str | None:
+    """"Better than 71%": players below him over everyone else in the pool."""
+    if n < 2:
+        return None
+    return f"Better than {round(below / (n - 1) * 100)}%"
+
+
+def rank_of_text(rank: int, n: int) -> str:
+    return f"Rank {rank} of {n}"
+
+
+def score_pool_line(league: str, position: str, minutes: int, n: int) -> str:
+    return f"vs {league} {position}s, {minutes}+ min ({n} players)"
+
+
+def position_standings(pool: pd.DataFrame, player_id: int, rank_min: int) -> list[dict]:
+    """His Impect scores in each position he played, most minutes first (owner 2026-12-07,
+    N56 by position). Each score is placed against the league's players with `rank_min`+
+    minutes IN THAT POSITION (450; PL2 270), the page's own rules:
+      `rank_min`+ there  -> Better than (below / others) and Rank N of M
+      180 to `rank_min`  -> Better than (below / the ranked players) only, "Under 450 min here"
+      under 180          -> the value only, "Under 180 min here"
+    A position pool under MIN_PEERS_FOR_RANKING is not ranked at all.
+    `pool`: the league's `score_pos.` rows (player_id, metric, value_p90)."""
+    from lofc.dashboard.detail_section import IMPECT_POSITIONS
+    from lofc.model.scorecard import MIN_PEERS_FOR_RANKING, UNRANKED_MIN_MINUTES
+    if pool.empty:
+        return []
+    parts = pool["metric"].astype(str).str.split(".", n=2, expand=True)
+    wide = (pd.DataFrame({"player_id": pool["player_id"].to_numpy(), "kind": parts[1].to_numpy(),
+                          "pos": parts[2].to_numpy(), "v": pool["value_p90"].to_numpy()})
+            .pivot_table(index=["pos", "player_id"], columns="kind", values="v", aggfunc="first"))
+    if "minutes" not in wide.columns:
+        return []
+    mine = wide.xs(player_id, level="player_id") if player_id in wide.index.get_level_values(1) else None
+    if mine is None:
+        return []
+    out = []
+    for pos, me in mine.sort_values("minutes", ascending=False).iterrows():
+        mins = me.get("minutes")
+        if _missing(mins):
+            continue
+        peers = wide.xs(pos, level="pos")
+        ranked = peers[peers["minutes"] >= rank_min]
+        cells = []
+        for key in IMPECT_ROWS:
+            v = me.get(key)
+            if _missing(v):
+                cells.append({"value": None, "better_text": None, "rank_text": None, "note": None})
+                continue
+            cell = {"value": f"{v:.2f}", "better_text": None, "rank_text": None, "note": None}
+            vals = ranked[key].dropna() if key in ranked.columns else pd.Series(dtype=float)
+            if mins < UNRANKED_MIN_MINUTES:
+                cell["note"] = f"Under {UNRANKED_MIN_MINUTES} min here"
+            elif len(vals) < MIN_PEERS_FOR_RANKING:
+                cell["note"] = f"Fewer than {MIN_PEERS_FOR_RANKING} players here"
+            elif mins >= rank_min:
+                cell["better_text"] = better_than_text(int((vals < v).sum()), len(vals))
+                cell["rank_text"] = rank_of_text(int((vals > v).sum()) + 1, len(vals))
+            else:                                   # placed against the ranked, never ranked
+                cell["better_text"] = f"Better than {round((vals < v).sum() / len(vals) * 100)}%"
+                cell["note"] = f"Under {rank_min} min here"
+            cells.append(cell)
+        out.append({"position": IMPECT_POSITIONS.get(pos, pos), "minutes": _half_up(mins),
+                    "cells": cells})
+    return out
+
+
+def _impect_block(row, league: str = "", position: str = "") -> dict:
     from lofc.dashboard import detail_section as ds
+    from lofc.leagues import rank_minutes
     scores = detail_store.player_rows(row, "score.")
-    out = {"tiles": [], "by_position": None}
+    out = {"tiles": [], "by_position": None, "pool_line": None}
     if scores.empty:
         return out
+    pool = detail_store.pools(int(row["competition_id"]), int(row["season_id"]))["score."].frame
+    pid = int(row["player_id"])
     by = scores.set_index("metric")
-    for key in ds.SCORE_TILES:
+    for key in IMPECT_ROWS:
         name = f"score.{key}"
-        if name in by.index:
-            pct = by.at[name, "pct"]
-            out["tiles"].append({
-                "label": ds.SCORES[key][1],
-                "value": f"{by.at[name, 'value_p90']:.2f}",
-                "pct_text": None if pd.isna(pct) else f"{ds.ordinal(pct)} percentile"})
-    per_pos = detail_store.player_rows(row, "score_pos.")
-    if not per_pos.empty:
-        t = ds.position_breakdown(per_pos)
-        f2 = lambda v: DASH if _missing(v) else f"{v:.2f}"
+        if name not in by.index or pd.isna(by.at[name, "value_p90"]):
+            continue
+        st = score_standing(pool, pid, name)
+        better = None if st is None or st["n"] < 2 else round(st["below"] / (st["n"] - 1) * 100)
+        out["tiles"].append({
+            "label": ds.SCORES[key][1],
+            "value": f"{by.at[name, 'value_p90']:.2f}",
+            "better_text": None if st is None else better_than_text(st["below"], st["n"]),
+            "rank_text": None if st is None else rank_of_text(st["rank"], st["n"]),
+            "bar_pct": better})
+        if st is not None and out["pool_line"] is None:
+            out["pool_line"] = score_pool_line(league, position, rank_minutes(row["competition_id"]), st["n"])
+    # By position (N56): only when he played more than one position -- one position is the
+    # rows above.
+    pos_pool = detail_store.pools(int(row["competition_id"]), int(row["season_id"]))["score_pos."].frame
+    standings = position_standings(pos_pool, pid, rank_minutes(row["competition_id"]))
+    if len(standings) > 1:
         out["by_position"] = {
-            "caption": "All positions, weighted by minutes. By position:",
-            "columns": list(t.columns),
-            "rows": [[r["Position"], None if _missing(r["Minutes"]) else _half_up(r["Minutes"]),
-                      f2(r["Offensive IMPECT"]), f2(r["Defensive IMPECT"])]
-                     for _, r in t.iterrows()]}
+            "caption": f"Each position vs {league} players with {rank_minutes(row['competition_id'])}+ min in that position",
+            "labels": [ds.SCORES[k][1] for k in IMPECT_ROWS],
+            "rows": standings}
     return out
 
 
@@ -1166,6 +1260,13 @@ def build_card(engine, player_id: int, competition_id: int, season_id: int,
     composite, performance, physical = (row.get("objective_composite"), row.get("performance_band"),
                                         row.get("physical_band"))
     from lofc.dashboard.search_target import search_caption
+
+    def dim_rank(column):
+        # The same pool and rule as the composite's rank (owner 2026-12-07, N58).
+        if rank is None or withhold or _missing(row.get(column)):
+            return None
+        return rank_text(*scorecard_mod.rank_in_pool(cards, pid, cid, sid, position, column=column))
+
     rating = {
         "heading": f"Composite · {season_name}",
         "sub": f"Against {pool_vs(league, position, scope, None)} · {rank_minutes(cid)}+ minutes",
@@ -1174,8 +1275,10 @@ def build_card(engine, player_id: int, competition_id: int, season_id: int,
         "overall": {"label": "Composite" if lens == cf.DEFAULT_ARCHETYPE else f"Composite ({lens})",
                     "value": composite, "rank_text": rank_text(rank, peers),
                     "help": COMPOSITE_HELP},
-        "performance": {"label": "Performance", "value": performance, "help": PERFORMANCE_HELP},
-        "physical": {"label": "Physical", "value": physical, "help": PHYSICAL_HELP},
+        "performance": {"label": "Performance", "value": performance, "help": PERFORMANCE_HELP,
+                        "rank_text": dim_rank("performance_band")},
+        "physical": {"label": "Physical", "value": physical, "help": PHYSICAL_HELP,
+                     "rank_text": dim_rank("physical_band")},
         "not_rated": (None if reason == "ok" else unranked_note if unranked_note
                       else not_rated_line(thin, position, league) if thin is not None
                       else search_caption("not_rated", True, row.get("minutes"), cid)),
@@ -1215,7 +1318,7 @@ def build_card(engine, player_id: int, competition_id: int, season_id: int,
         "sub": "Totals, this club and league only. Current form counts every club.",
         "tiles": out_tiles["tiles"], "note": out_tiles["note"],
         "rates": underlying_rates(role, row)}
-    impect = _impect_block(row)
+    impect = _impect_block(row, league, position)
 
     # --- performance ---
     grand = P._grand_table(row, position, lens, sc_pcts, metric_values)

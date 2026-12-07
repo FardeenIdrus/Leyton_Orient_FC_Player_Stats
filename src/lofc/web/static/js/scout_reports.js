@@ -16,6 +16,7 @@ let seq = 0, last = null, detailSeq = 0;
 function state() {
   const q = new URLSearchParams(location.search), s = {};
   for (const k of [...FILTERS, 'tab', 'sort', 'dir', 'open']) s[k] = q.get(k) || '';
+  if (s.sort === 'Watched') s.sort = 'Match date';   // renamed 2026-12-04; old links and saved sorts still work
   return s;
 }
 function push(patch, {replace = false} = {}) {

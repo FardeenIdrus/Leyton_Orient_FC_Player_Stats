@@ -36,10 +36,12 @@ so they run identically on production Postgres and the sqlite used in tests.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import json
 from pathlib import Path
 
 import pandas as pd
-from sqlalchemy import bindparam, create_engine, select, text
+from sqlalchemy import bindparam, create_engine, func, select, text
 
 from lofc.config import settings
 from lofc.ingest.transfermarkt_injuries import output_path
@@ -47,7 +49,7 @@ from lofc.store.models import PlayerInjury
 
 COLUMNS = ["player_id", "tm_player_id", "season_label", "injury_type_raw",
            "injury_category", "date_from", "date_until", "days_out", "games_missed",
-           "source"]
+           "source", "scraped_on"]
 # An incoming load must keep at least this share of the rows already stored FOR THE
 # PLAYERS IT VISITED (see module docstring -- the comparison is scoped, not global).
 # Injury histories only grow, so the floor is loose purely to absorb ordinary re-scrape
@@ -112,6 +114,34 @@ def unambiguous_players(players: pd.DataFrame) -> pd.DataFrame:
     return players[~players["tm_player_id"].isin(ambiguous)]
 
 
+def meta_path(csv_path: Path) -> Path:
+    """`injuries.meta.json` beside the CSV: {"scraped_on": "YYYY-MM-DD"}, written by the scraper."""
+    return csv_path.with_suffix(".meta.json")
+
+
+def scrape_date(csv_path: Path) -> dt.date:
+    """The day this file was scraped (N53, owner 2026-12-07): from the meta file the scraper
+    writes beside it, else the CSV's own file date (the scraper writes the CSV when it finishes;
+    `rsync -a` and `docker cp` keep that date)."""
+    meta = meta_path(csv_path)
+    if meta.exists():
+        try:
+            return dt.date.fromisoformat(json.loads(meta.read_text())["scraped_on"])
+        except (ValueError, KeyError, TypeError):
+            pass
+    return dt.datetime.fromtimestamp(csv_path.stat().st_mtime).date()
+
+
+def last_scrape(engine) -> dt.date | None:
+    """The newest Transfermarkt scrape date held; hand-entered rows never count."""
+    query = select(func.max(_TABLE.c.scraped_on)).where(_TABLE.c.source == "transfermarkt")
+    with engine.connect() as conn:
+        v = conn.execute(query).scalar()
+    if v is None:
+        return None
+    return v if isinstance(v, dt.date) else dt.date.fromisoformat(str(v)[:10])
+
+
 def injury_frame(csv_path: Path, players: pd.DataFrame) -> pd.DataFrame:
     """Scraped rows joined to our player ids, shaped exactly like the table."""
     frame = pd.read_csv(csv_path)
@@ -120,6 +150,7 @@ def injury_frame(csv_path: Path, players: pd.DataFrame) -> pd.DataFrame:
     merged = frame.merge(unambiguous_players(players)[["player_id", "tm_player_id"]],
                          on="tm_player_id", how="inner")
     merged["source"] = "transfermarkt"
+    merged["scraped_on"] = scrape_date(csv_path)
     return merged.reindex(columns=COLUMNS)
 
 
@@ -239,7 +270,7 @@ def main(argv: list[str] | None = None) -> None:
     # Checked (and the delete/insert scoped) BEFORE the transaction opens, so a
     # refusal cannot even reach the DELETE.
     touched = merge_transfermarkt_rows(engine, frame, args.allow_shrink)
-    print(f"Loaded {len(frame)} injury rows for {touched} players")
+    print(f"Loaded {len(frame)} injury rows for {touched} players (scraped {scrape_date(path)})")
 
 
 if __name__ == "__main__":

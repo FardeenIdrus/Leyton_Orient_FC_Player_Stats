@@ -3,7 +3,7 @@ Offensive and Defensive IMPECT percentile and level, as in Impect's "Game perfor
 the player page, and "Last 5" / "In form" for the Watchlist.
 
 Each percentile is shown as a whole number and the level is worked out from that shown number
-(Top above 80, Low below 20), so a dot never reads "20%" while coloured Low. Only games of 45+
+(Top above 80, Low below 20), so a dot never reads "20%" while coloured Low. Only games of 20+
 minutes are counted; a shorter one is shown hollow. Raw match totals, as in Impect (owner
 2026-11-23). MONITORING ONLY: never part of a rating (P11)."""
 from __future__ import annotations
@@ -13,7 +13,7 @@ import math
 import pandas as pd
 
 LAST = 10
-MIN_MINUTES = 45
+from lofc.ingest.impect_matches import MIN_MINUTES  # noqa: E402 -- one rule: 20+ min (N38)
 SCORES = ("overall", "performance", "physical", "impect", "offensive", "defensive")
 IMPECT_SCORES = ("impect", "offensive", "defensive")
 CLUB_SCORES = ("overall", "performance", "physical")
@@ -133,7 +133,7 @@ def _fmt(v, dp=0) -> str:
 
 def detail_tables(row: dict) -> dict:
     """One game's Performance and Physical tables for the player page: every metric of his
-    position in the club's order, with the game value, per 90, percentile in the pool of 45+
+    position in the club's order, with the game value, per 90, percentile in the pool of 20+
     minute games, the club's 1-5 band, its weight tier and where it comes from. A metric the
     game has no value for says why; nothing is estimated."""
     from lofc.dashboard.labels import PHYS_COMPARE_LABEL, metric_label
@@ -252,7 +252,7 @@ def games_xlsx(games: pd.DataFrame, player_name: str, league: str) -> bytes:
             src.append([lab, *sources[lab]])
     src.append([])
     src.append([f"{player_name} · {league} · per game: the club formula applied to one game; % = vs every "
-                f"45+ min game at the position this season. Never changes the ranking."])
+                f"{MIN_MINUTES}+ min game at the position this season. Never changes the ranking."])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

@@ -46,7 +46,7 @@ def test_login_page_renders():
 def test_login_success_sets_hardened_cookie_and_redirects():
     c, *_ = make(_store())
     r = login(c, "ann", "correct-horse-1")
-    assert r.status_code == 303 and r.headers["location"] == "/players"
+    assert r.status_code == 303 and r.headers["location"] == "/"          # Home (owner 2026-12-04)
     cookie = r.headers["set-cookie"].lower()
     assert "lofc_web=" in cookie and "httponly" in cookie and "samesite=strict" in cookie
     assert "secure" not in cookie                       # plain http: browser would drop it

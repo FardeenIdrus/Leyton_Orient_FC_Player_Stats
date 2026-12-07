@@ -305,7 +305,7 @@ def test_card_js_has_the_club_tabs_and_the_game_panel():
     root = Path(lofc.web.__file__).parent
     js = (root / "static" / "js" / "card.js").read_text()
     assert "['overall', 'Overall'], ['performance', 'Performance'], ['physical', 'Physical'], ['impect', 'Impect']" in js
-    assert "/games/${m.match_id}" in js and "games.xlsx" in js and "no rating: under 45 min" in js
+    assert "/games/${m.match_id}" in js and "games.xlsx" in js and "no rating: under 20 min" in js
     html = (root / "templates" / "card.html").read_text()
     assert 'id="gd"' in html and 'id="gp-imp"' in html and 'id="gp-xl"' in html
 
@@ -392,3 +392,70 @@ def test_no_games_shows_one_line_instead_of_hiding_the_section():
     assert "No game data for him this season." in games and "Could not load the games." in js
     load = js[js.index("async function loadGames"):]
     assert "gpErr = true" in load[:300]
+
+
+def test_generate_report_button_opens_the_report_for_this_player():
+    """Owner 2026-12-04 (N49): one click from the card to his report, already generated."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    html = (root / "templates" / "card.html").read_text()
+    js = (root / "static" / "js" / "card.js").read_text()
+    assert 'id="h-report"' in html and ">Generate report</a>" in html
+    assert "$('h-report').href = `/report?player=${root.dataset.player}&competition=${root.dataset.competition}&season=${root.dataset.season}`" in js
+
+
+def test_player_page_redesign_plate_ratings_lists_strips_and_impect_rows(fake):
+    """Owner 2026-12-07 (N58 + N56, mockup_card_v2): wine plate header; three ratings each with
+    its league rank and no 1-5 ruler; Strengths / Watch-outs as two lists; figure strips;
+    Impect scores as rows of value, bar, Better than and Rank, under one pool line."""
+    from pathlib import Path
+    import lofc.web
+    base = Path(lofc.web.__file__).parent / "static"
+    js = (base / "js" / "card.js").read_text()
+    css = (base / "css" / "card.css").read_text()
+    page = _client().get("/player/39154/5/318").text
+    assert 'class="phead plate"' in page
+    assert 'class="strip" id="so"' in page and 'class="strip" id="cf"' in page
+    assert 'id="im-pool"' in page and '<ul class="im" id="im">' in page
+    rt = js[js.index("function renderRating"):js.index("const SBS_HELP")]
+    assert "ruler" not in rt and "rank_text" in rt
+    assert "sw-list" in rt and "Watch-outs" in rt
+    out = js[js.index("function renderOutput"):js.index("// ---- performance")]
+    for needle in ("t.better_text", "t.rank_text", "t.bar_pct", "I.pool_line"):
+        assert needle in out, needle
+    assert "pct_text" not in out
+    for needle in (".plate", "--disp", ".im li", ".strip", ".sw-list"):
+        assert needle in css, needle
+    assert ".ruler" not in css
+
+
+def test_packing_zones_pitch_fills_the_section_and_grows_taller_not_flatter():
+    """Owner 2026-12-07 (N60, option A, artifact "Packing zones pitch mockup"): the pitch fills
+    its section as on the live site, and its height follows its width (square), so a wider
+    section makes it taller instead of a squashed rectangle. Real 68:105 was tried and rejected
+    (too small, white space either side)."""
+    from pathlib import Path
+    import re
+    import lofc.web
+    css = (Path(lofc.web.__file__).parent / "static" / "css" / "card.css").read_text()
+    rule = re.findall(r"#c-zones \.pitch\{([^}]*)\}", css)[-1]
+    # square up to 560 px tall, then it stops growing (owner 2026-12-07: "keep the cap")
+    assert "height:min(100cqw,560px)" in rule and "container-type:inline-size" in css
+    assert "68/105" not in css and "min(100%" not in rule
+    assert "repeat(5,minmax(0,1fr))" in rule
+
+
+def test_by_position_table_draws_value_better_than_rank_and_notes():
+    """Owner 2026-12-07 (N56 by position, artifact "Impect scores by position mockup"): Position
+    with its minutes, then IMPECT / Offensive / Defensive, each value over Better than and Rank,
+    or the note (Under 450 / Under 180 min here)."""
+    from pathlib import Path
+    import lofc.web
+    base = Path(lofc.web.__file__).parent / "static"
+    js = (base / "js" / "card.js").read_text()
+    out = js[js.index("function renderOutput"):js.index("// ---- performance")]
+    for needle in ("bp.labels", "r.cells", "c.better_text", "c.rank_text", "c.note", "im-bp"):
+        assert needle in out, needle
+    css = (base / "css" / "card.css").read_text()
+    assert ".im-bp" in css

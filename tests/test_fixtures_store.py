@@ -22,7 +22,8 @@ def test_assign_a_user_or_any_typed_name_replaces_and_clears():
     st.assign(e, "m:1", 5, by=2)
     st.assign(e, "m:1", 7, by=2)
     st.assign(e, "x:3", None, by=2, name="  John Smith ")
-    assert st.assignments(e) == {"m:1": {"user_id": 7, "name": None}, "x:3": {"user_id": None, "name": "John Smith"}}
+    assert st.assignments(e) == {"m:1": {"user_id": 7, "name": None, "how": "Live"},
+                                 "x:3": {"user_id": None, "name": "John Smith", "how": "Live"}}
     assert st.typed_names(e) == ["John Smith"]
     st.assign(e, "m:1", None, by=2)
     assert list(st.assignments(e)) == ["x:3"]

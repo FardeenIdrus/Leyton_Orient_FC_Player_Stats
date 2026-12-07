@@ -1,16 +1,18 @@
-"""Fill players.foot and players.nationality, from the best source for each field.
+"""Fill players.foot, nationality, contract and height, from the best source for each field.
 
-WHY A PRIORITY LIST AND NOT A GENERIC "WATERFALL":
-only two fields actually have two sources. Height and contract expiry exist ONLY in
-Transfermarkt -- Impect ships neither, verified across all 1,482 parquet columns and all
-25 API endpoints. So the useful thing here is not machinery, it is a DECLARED, auditable
-order per field:
+WHY A PRIORITY LIST AND NOT A GENERIC "WATERFALL": a DECLARED, auditable order per field:
 
   foot        Transfermarkt -> Impect   TM is a squad-page fact about a registered player;
                                         Impect infers it from play. TM first where scraped,
                                         Impect fills the rest (85-99% in every league).
   nationality Impect -> Transfermarkt   Impect carries it at ~100% in every league and the
                                         column has never been written by anything at all.
+  contract    Transfermarkt only        Impect ships no contract data.
+  height_cm   Transfermarkt -> Impect   Owner 2026-12-07 (N63). Impect's season player list
+                                        carries `height` (metres; 47-100% filled by league,
+                                        checked live 2026-12-07) -- an earlier note here said
+                                        Impect had none: it was in the raw API, impectPy
+                                        dropped it.
 
 THE STORED VALUE ALWAYS WINS over both. This fills gaps; it never corrects. Only 16
 players have a foot value from two sources and they agree on 13 -- far too small a sample
@@ -32,7 +34,7 @@ from lofc.store.models import Player
 IMPECT_FOOT = {"LEFT": "left", "RIGHT": "right", "BOTH": "both"}
 TM_FOOT = {"left": "left", "right": "right", "both": "both"}
 
-BIO_COLUMNS = ["player_id", "foot", "nationality", "contract_until"]
+BIO_COLUMNS = ["player_id", "foot", "nationality", "contract_until", "height_cm"]
 
 # Contracts come from the live squad scrape, which reads CURRENT squad pages. A player who
 # has since left our seven leagues has no current squad page, so no contract -- Miguel
@@ -67,14 +69,16 @@ def combine_sources(transfermarkt: pd.DataFrame | None,
     foot = _first_present([tm, im], "foot")               # TM first
     nationality = _first_present([im, tm], "nationality")  # Impect first
     contract = _first_present([tm], "contract_until")      # Transfermarkt only
-    ids = sorted(set(foot.index) | set(nationality.index) | set(contract.index))
+    height = _first_present([tm, im], "height_cm")          # TM first (owner 2026-12-07, N63)
+    ids = sorted(set(foot.index) | set(nationality.index) | set(contract.index) | set(height.index))
     if not ids:
         return pd.DataFrame(columns=BIO_COLUMNS)
     out = pd.DataFrame({"player_id": ids})
     out["foot"] = out["player_id"].map(foot)
     out["nationality"] = out["player_id"].map(nationality)
     out["contract_until"] = out["player_id"].map(contract)
-    out = out.dropna(subset=["foot", "nationality", "contract_until"], how="all")
+    out["height_cm"] = out["player_id"].map(height)
+    out = out.dropna(subset=["foot", "nationality", "contract_until", "height_cm"], how="all")
     return out[BIO_COLUMNS].reset_index(drop=True)
 
 
@@ -92,7 +96,10 @@ def bio_fill_stmt():
             .values(foot=func.coalesce(table.c.foot, bindparam("ft")),
                     nationality=func.coalesce(table.c.nationality, bindparam("nat")),
                     contract_until=func.coalesce(table.c.contract_until,
-                                                 bindparam("con"))))
+                                                 bindparam("con")),
+                    # Impect height only where Transfermarkt left none; a later Transfermarkt
+                    # scrape still corrects it (valuation.py writes COALESCE(incoming, stored)).
+                    height_cm=func.coalesce(table.c.height_cm, bindparam("hc"))))
 
 
 def collect_transfermarkt(engine) -> pd.DataFrame:
@@ -134,7 +141,7 @@ def collect_transfermarkt(engine) -> pd.DataFrame:
 
     tm = pd.concat(frames, ignore_index=True)
     tm["foot"] = tm["foot"].str.lower().map(TM_FOOT)
-    by_id = ours.merge(tm, on="tm_player_id", how="inner")[BIO_COLUMNS]
+    by_id = ours.merge(tm, on="tm_player_id", how="inner").reindex(columns=BIO_COLUMNS)
 
     # Second route: NAME + DATE OF BIRTH, for players we never linked to a Transfermarkt
     # id. Contracts come from CURRENT squad pages, so a player who has left our seven
@@ -167,9 +174,23 @@ def collect_transfermarkt(engine) -> pd.DataFrame:
         # A key claimed by more than one Transfermarkt row is ambiguous; drop it rather
         # than pick one, the same rule identity.drop_ambiguous_matches applies.
         ref = ref.drop_duplicates("_k", keep=False)
-        by_name = unlinked.merge(ref, on="_k", how="inner")[BIO_COLUMNS]
+        by_name = unlinked.merge(ref, on="_k", how="inner").reindex(columns=BIO_COLUMNS)
 
     return pd.concat([by_id, by_name], ignore_index=True)
+
+
+def height_cm_from_impect(value) -> int | None:
+    """Impect's `height` (metres, e.g. 1.82) as whole centimetres; a value already in
+    centimetres is kept. Anything outside 150-215 cm is treated as a data error: no height."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    if v != v or v <= 0:
+        return None
+    cm = v * 100 if v < 3 else v
+    cm = int(cm + 0.5)                       # half up: 1.905 m -> 191 cm
+    return cm if 150 <= cm <= 215 else None
 
 
 def collect_impect(engine) -> pd.DataFrame:
@@ -192,10 +213,15 @@ def collect_impect(engine) -> pd.DataFrame:
         if ids is None:
             continue
         t = translate_target(target)
-        if "foot" not in t.columns and "nationality" not in t.columns:
-            continue
         keep = t.reindex(columns=["playerId", "foot", "nationality"]).copy()
         keep["player_id"] = keep["playerId"].map(ids)
+        # Height from the season's player list (N63), keyed by the same Impect id.
+        heights = {}
+        if landing.players_path(target.iteration_id).exists():
+            pl = pd.read_parquet(landing.players_path(target.iteration_id))
+            if "height" in pl.columns:
+                heights = {int(i): height_cm_from_impect(h) for i, h in zip(pl["id"], pl["height"])}
+        keep["height_cm"] = keep["playerId"].map(lambda i: heights.get(int(i)) if pd.notna(i) else None)
         # Impect ships no contract data at all -- 25 API endpoints, none of them
         # registration. The column is declared empty so the frame matches BIO_COLUMNS and
         # the source priority can be expressed uniformly.
@@ -215,28 +241,29 @@ def apply(engine, bio: pd.DataFrame) -> dict[str, int]:
     updated, but most are no-ops because the value is already stored.
     """
     if bio.empty:
-        return {"foot": 0, "nationality": 0, "contract_until": 0}
+        return {"foot": 0, "nationality": 0, "contract_until": 0, "height_cm": 0}
     before = pd.read_sql(
-        "SELECT player_id, foot, nationality, contract_until FROM players", engine)
+        "SELECT player_id, foot, nationality, contract_until, height_cm FROM players", engine)
     rows = [{"pid": int(r.player_id),
              "ft": r.foot if pd.notna(r.foot) else None,
              "nat": r.nationality if pd.notna(r.nationality) else None,
              "con": (pd.Timestamp(r.contract_until).date()
-                     if pd.notna(r.contract_until) else None)}
+                     if pd.notna(r.contract_until) else None),
+             "hc": int(r.height_cm) if pd.notna(r.height_cm) else None}
             for r in bio.itertuples()]
     with engine.begin() as conn:
         conn.execute(bio_fill_stmt(), rows)
     after = pd.read_sql(
-        "SELECT player_id, foot, nationality, contract_until FROM players", engine)
+        "SELECT player_id, foot, nationality, contract_until, height_cm FROM players", engine)
     m = before.merge(after, on="player_id", suffixes=("_b", "_a"))
     return {c: int((m[f"{c}_b"].isna() & m[f"{c}_a"].notna()).sum())
-            for c in ("foot", "nationality", "contract_until")}
+            for c in ("foot", "nationality", "contract_until", "height_cm")}
 
 
 def main() -> None:
     from lofc.store.load import get_engine
     engine = get_engine()
-    for col in ("foot", "nationality", "contract_until"):
+    for col in ("foot", "nationality", "contract_until", "height_cm"):
         n = pd.read_sql(f"SELECT count(*) n FROM players WHERE {col} IS NOT NULL",
                         engine).n[0]
         print(f"before: {col} on {n} players")
@@ -244,7 +271,7 @@ def main() -> None:
     print(f"sources: transfermarkt {len(tm)} rows, impect {len(im)} rows")
     filled = apply(engine, combine_sources(tm, im))
     print(f"filled: foot +{filled['foot']}, nationality +{filled['nationality']}, "
-          f"contract +{filled['contract_until']}")
+          f"contract +{filled['contract_until']}, height +{filled['height_cm']}")
 
 
 if __name__ == "__main__":

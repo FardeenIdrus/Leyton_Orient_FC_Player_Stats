@@ -44,8 +44,8 @@ p.rp-crit{display:block;margin:0}
 .rp-band{margin-top:10px;font-weight:600;font-size:15px}
 .rp-avform{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 .rp-avform h3{margin:0 0 8px;font-size:15px}
-.rp-avrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 150px auto;gap:8px;margin-bottom:8px;align-items:center}
-.rp-avrow input.ctl{font:inherit;font-size:14px;padding:7px 9px;width:100%;min-width:0}
+.rp-avpct{display:inline-flex;align-items:center;gap:8px;font-size:14px;margin-right:14px}
+.rp-avpct input.ctl{font:inherit;font-size:14px;padding:7px 9px;width:90px}
 
 #rp-draft-clear{margin-left:auto}
 
@@ -162,10 +162,6 @@ p.rp-crit{display:block;margin:0}
 .rp-bottom.solo #c-avail{border-top:0;margin-top:0;padding:0 0 0 24px;border-left:1px solid #E2E4E8;align-self:stretch}
 .rp-avail .v{font-size:28px;font-weight:700;margin:0 0 4px}
 .rp-avail .note{font-size:14px}
-.rp-avtab{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
-.rp-avtab th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:4px 8px 4px 0;border-bottom:1px solid var(--line)}
-.rp-avtab td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
-.rp-avtab th:last-child,.rp-avtab td:last-child{text-align:right;padding-right:0}
 
 @media (max-width:1400px){
   .rp-bar{grid-template-columns:minmax(130px,1.1fr) minmax(90px,1.3fr) 84px;gap:10px}

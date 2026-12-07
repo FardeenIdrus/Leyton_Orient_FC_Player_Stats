@@ -184,14 +184,15 @@ def translate_scores(scores: pd.DataFrame) -> pd.DataFrame:
         weighted = (work[col] * work["playDuration"]).groupby(work["playerId"]).sum() / weights
         rows.append(pd.DataFrame({"playerId": weighted.index, "metric": name,
                                   "value_p90": weighted.to_numpy(), "total": float("nan")}))
-    # Per-position rows for the two scores the card shows, plus minutes, so the card can list
+    # Per-position rows for the three scores the card shows, plus minutes, so the card can list
     # Impect's own per-position figures under the combined tile. One row per player per
     # position: a mid-season mover's two clubs are combined by minutes. Not used by any
     # percentile.
     if "position" in work.columns:
         g = work.assign(_w=work["playDuration"]).groupby(["playerId", "position"])
         minutes = g["_w"].sum()
-        for key in ("offensive", "defensive"):
+        # IMPECT itself too (owner 2026-12-07, N56 by position): the card ranks all three.
+        for key in ("impect", "offensive", "defensive"):
             col = SCORES[key][0]
             if col in work.columns:
                 val = (work[col] * work["playDuration"]).groupby(

@@ -19,25 +19,38 @@ _L = ScoutReportLink.__table__
 _W = FixtureWatch.__table__
 
 
+HOWS = ("Live", "Video")
+
+
 def assign(engine, key: str, user_id: int | None, by: int | None, name: str | None = None) -> None:
     """Set the scout for one game: a platform user, or any typed name (most scouts have no
-    account, owner 2026-11-27). Neither clears it."""
+    account, owner 2026-11-27). Neither clears it. Live or Video (owner 2026-12-04, N47): a new
+    assignment starts Live; a change of scout keeps what was chosen."""
     name = (name or "").strip() or None
     with engine.begin() as conn:
+        was = conn.execute(select(_A.c.how).where(_A.c.fixture_key == key)).scalar()
         conn.execute(delete(_A).where(_A.c.fixture_key == key))
         if user_id is None and not name:                # unassigned: the watch list goes too
             conn.execute(delete(_W).where(_W.c.fixture_key == key))
         if user_id is not None or name:
             conn.execute(insert(_A).values(fixture_key=key, user_id=None if user_id is None else int(user_id),
                                            scout_name=None if user_id is not None else name, assigned_by=by,
-                                           assigned_at=datetime.datetime.now()))
+                                           assigned_at=datetime.datetime.now(), how=was or "Live"))
+
+
+def set_how(engine, key: str, how: str) -> bool:
+    """Live or Video for an assigned game. False if the game has no scout."""
+    if how not in HOWS:
+        raise ValueError(how)
+    with engine.begin() as conn:
+        return conn.execute(update(_A).where(_A.c.fixture_key == key).values(how=how)).rowcount > 0
 
 
 def assignments(engine) -> dict:
-    """fixture key -> {"user_id", "name"} (name = a typed scout name)."""
+    """fixture key -> {"user_id", "name", "how"} (name = a typed scout name; how = Live / Video)."""
     with engine.connect() as conn:
-        rows = conn.execute(select(_A.c.fixture_key, _A.c.user_id, _A.c.scout_name)).all()
-    return {k: {"user_id": None if u is None else int(u), "name": n} for k, u, n in rows}
+        rows = conn.execute(select(_A.c.fixture_key, _A.c.user_id, _A.c.scout_name, _A.c.how)).all()
+    return {k: {"user_id": None if u is None else int(u), "name": n, "how": h} for k, u, n, h in rows}
 
 
 def typed_names(engine) -> list[str]:

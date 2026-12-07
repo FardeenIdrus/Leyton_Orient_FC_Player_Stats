@@ -127,12 +127,32 @@ def test_the_club_label_adds_now_only_when_he_has_moved():
 
 # --- ingest ---------------------------------------------------------------------------
 
-def test_the_player_list_keeps_only_the_id_and_current_club(monkeypatch):
+def test_the_player_list_keeps_the_id_current_club_and_height(monkeypatch):
+    """N63 (owner 2026-12-07): Impect's height is kept too -- same call, no extra cost."""
     raw = pd.DataFrame({"id": [1], "commonname": ["A"], "currentSquadId": [960],
-                        "birthdate": ["2005-12-30"]})
+                        "birthdate": ["2005-12-30"], "height": [1.82]})
     monkeypatch.setattr(impect, "_api_frame", lambda path, token, endpoint: raw)
     out = impect.fetch_iteration_players(2114, "t")
-    assert list(out.columns) == ["id", "currentSquadId"]
+    assert list(out.columns) == ["id", "currentSquadId", "height"]
+
+
+def test_a_player_list_without_height_still_lands(monkeypatch):
+    raw = pd.DataFrame({"id": [1], "currentSquadId": [960]})
+    monkeypatch.setattr(impect, "_api_frame", lambda path, token, endpoint: raw)
+    out = impect.fetch_iteration_players(2114, "t")
+    assert list(out.columns) == ["id", "currentSquadId", "height"] and out["height"].isna().all()
+
+
+def test_players_only_pulls_just_the_player_lists(monkeypatch):
+    """N63: the server can re-pull the player lists alone (one call per league) without
+    re-pulling every league's averages and scores."""
+    calls = []
+    monkeypatch.setattr(impect, "pull_iteration", lambda t, tok, force=False: calls.append("avg") or False)
+    monkeypatch.setattr(impect, "pull_scores", lambda t, tok, force=False: calls.append("scores") or False)
+    monkeypatch.setattr(impect, "pull_players", lambda t, tok, force=False: calls.append(("players", force)) or True)
+    from types import SimpleNamespace
+    out = impect.pull_one(SimpleNamespace(label="L2"), "t", players_only=True)
+    assert calls == [("players", True)] and out is None
 
 
 def test_club_names_come_from_every_accessible_season_and_one_failure_is_skipped(monkeypatch):

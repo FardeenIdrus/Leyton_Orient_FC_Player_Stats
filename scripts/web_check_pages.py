@@ -410,7 +410,7 @@ def nav_no_assess(s, w):
     links = s.page.eval_on_selector_all("nav a", "es => es.map(e => e.textContent.trim())")
     s.note("nav: no Assess / Sign-off", None if not {"Assess", "Sign-off"} & set(links) else str(links))
     s.note("home: no Assess / Sign-off link",
-           None if not s.page.locator(".tiles-home a[href^='/assess'], .tiles-home a[href^='/sign-off']").count()
+           None if not s.page.locator("#v-home a[href^='/assess'], #v-home a[href^='/sign-off']").count()
            else "link shown")
     for old in ("/assess", "/sign-off", "/signoff", "/assess?player=39154&competition=5&season=318"):
         s.step(f"open {old}", lambda p, o=old: p.goto(s.base + o), expect_nav=True)
@@ -637,6 +637,24 @@ def card_unranked_player(s, w):
     s.note("card: unranked player has scores", None if vals and any(v.strip() not in ("", "—") for v in vals) else str(vals))
 
 
+def card_generate_report(s, w):
+    """Owner 2026-12-04 (N49): Generate report on the card opens his report, already generated."""
+    s.goto("/player/39154/5/318", check=False)
+    b = s.page.locator("#h-report")
+    s.note("card: Generate report button", None if b.count() and b.is_visible() else "missing")
+    if not b.count():
+        return
+    s.step("card: Generate report", lambda p: b.click(timeout=3000), expect_nav=True)
+    ok = "/report" in s.page.url and "player=39154" in s.page.url
+    try:
+        s.page.wait_for_function("() => (document.querySelector('#v-body')?.textContent || '').trim().length > 0", timeout=15000)
+        loaded = True
+    except Exception:
+        loaded = False
+    s.note("card: report opens for this player", None if ok and loaded else f"{s.page.url} loaded={loaded}")
+    s.shot("card_generate_report", w)
+
+
 def card_other_players(s, w):
     """Every case above loads clean: no console error, no None/nan, nothing past its card."""
     for label, path in CARD_PLAYERS:
@@ -649,6 +667,56 @@ def card_other_players(s, w):
                else "a section heading is missing")
 
 
+def card_redesign(s, w):
+    """Owner 2026-12-07 (N58 + N56): Drinan, League Two 2026/27. Wine plate; three ratings each
+    with its league rank; Impect rows IMPECT, Offensive, Defensive with Better than and Rank."""
+    s.goto("/player/47357/5/319", check=True, desc="card: redesign (Drinan)")
+    try:
+        s.page.locator("#im li").first.wait_for(timeout=8000)
+    except Exception:                                   # noqa: BLE001
+        return s.note("card: Impect rows", "none drawn")
+    bg = s.page.evaluate("() => getComputedStyle(document.querySelector('.phead.plate')).backgroundColor")
+    s.note("card: wine plate", None if bg == "rgb(94, 11, 22)" else bg)
+    ranks = s.page.locator("#r-tiles .score .x").all_inner_texts()
+    s.note("card: three ratings ranked in the league",
+           None if len(ranks) == 3 and all(r.endswith("of 39 in this league") for r in ranks) else str(ranks))
+    names = s.page.locator("#im .nm").all_inner_texts()
+    s.note("card: Impect rows in order", None if names == ["IMPECT", "Offensive IMPECT", "Defensive IMPECT"] else str(names))
+    t = s.page.locator("#im .t").all_inner_texts()
+    s.note("card: Better than and Rank on every row",
+           None if len(t) == 3 and all("Better than" in x and "Rank" in x for x in t) else str(t))
+    s.note("card: Impect pool line", None if s.page.inner_text("#im-pool").startswith("vs League Two Centre Forwards")
+           else s.page.inner_text("#im-pool"))
+    s.note("card: no 1-5 ruler", None if not s.page.locator(".ruler").count() else "ruler shown")
+    # N56 by position: Centre forward ranked (450+ there), Left winger (52 min) value only
+    bp = s.page.locator("#im-pos table.im-bp tbody tr")
+    cells = bp.first.locator("td.c").all_inner_texts() if bp.count() else []
+    s.note("card: by position, Centre forward ranked",
+           None if bp.count() >= 2 and any("Rank" in c for c in cells) else f"{bp.count()} rows {cells}")
+    lw = bp.nth(1).inner_text() if bp.count() >= 2 else ""
+    s.note("card: by position, Left winger under 180 min", None if "Under 180 min here" in lw else repr(lw))
+    s.shot("card_redesign", w)
+    # N60 (option A): the pitch is square (fills the section, grows taller when wider), menu shown or hidden
+    for hidden in (False, True):
+        s.page.evaluate(f"() => document.documentElement.classList.toggle('nonav', {str(hidden).lower()})")
+        hw = s.page.evaluate("() => { const b = document.querySelector('#pz').getBoundingClientRect(); return [b.height, b.width]; }")
+        ok = abs(hw[0] / hw[1] - 1) < 0.03 or (abs(hw[0] - 560) < 2 and hw[1] > 560)   # square, capped at 560
+        s.note(f"card: pitch shape{' (menu hidden)' if hidden else ''}", None if ok else f"{hw[0]:.0f}x{hw[1]:.0f}")
+    # the whole row (pitch + Receptions), menu hidden then shown
+    row = s.page.locator("#c-zones").locator("xpath=..")
+    for tag in ("menu_hidden", "menu_shown"):
+        if tag == "menu_shown":
+            s.page.evaluate("() => document.documentElement.classList.remove('nonav')")
+        row.scroll_into_view_if_needed()
+        path = s.out / f"card_pitch_row_{tag}_{w}.png"
+        row.screenshot(path=str(path))
+        s.shots.append(str(path))
+    s.page.locator("#c-output").scroll_into_view_if_needed()
+    path = s.out / f"card_redesign_output_{w}.png"
+    s.page.locator("#c-output").screenshot(path=str(path))
+    s.shots.append(str(path))
+
+
 def card_strengths_no_overlap(s, w):
     """Owner 2026-11-13: a metric is never in both Strengths and Watch-outs (seen on goalkeeper
     Nathan Baxter, "Goals saved above average (52)" in both); the Physical page's Performance view
@@ -656,11 +724,12 @@ def card_strengths_no_overlap(s, w):
     s.goto("/player/9300/4/319", check=True, desc="card: Baxter strengths / watch-outs")
     sw = s.page.locator("#r-sw")
     try:
-        sw.locator("div").first.wait_for(timeout=8000)
+        sw.locator(".sw-col").first.wait_for(timeout=8000)
     except Exception:
         return s.note("card: strengths / watch-outs", skipped="no strengths on this card")
-    lists = s.page.evaluate("""() => [...document.querySelectorAll('#r-sw > div')].map(d =>
-        d.textContent.replace(/^\\s*(Strengths|Watch-outs)\\s*/, '').split(' · ').map(x => x.replace(/ \\(\\d+\\)$/, '').trim()))""")
+    # Two lists since N58 (owner 2026-12-07): each item is the metric then its percentile.
+    lists = s.page.evaluate("""() => [...document.querySelectorAll('#r-sw .sw-col')].map(d =>
+        [...d.querySelectorAll('li > span')].map(x => x.textContent.trim()))""")
     both = set(lists[0]) & set(lists[1]) if len(lists) == 2 else {"lists missing"}
     s.note("card: no metric in both Strengths and Watch-outs", None if not both else str(both))
     sw.scroll_into_view_if_needed()
@@ -1049,10 +1118,85 @@ def report_radar(s, w):
 
 
 def home_first_view(s, w):
-    """U7: the home page has the club crest and a link to every page in use."""
-    s.note("home: crest shown", None if s.page.locator(".hero-logo").is_visible() else "no crest")
-    s.note("home: page links", None if s.page.locator(".tiles-home a.hl").count() >= 5 else "too few links")
+    """Owner 2026-12-04 (N35 / N47 / N48): Home = the weekly briefing. Previous week first
+    (figures, highlighted, games covered, players by position, standouts with Position and
+    League filters); 2 weeks; the upcoming week's assigned games."""
+    s.page.wait_for_selector("#hm-view .hm-mast", timeout=20000)
+    s.note("home: previous week first", None if s.page.locator("#hm-view h1").inner_text() == "Previous week" else s.page.locator("#hm-view h1").inner_text())
+    heads = s.page.locator("#hm-view .hm-sh h2").all_inner_texts()
+    want = ["Highlighted players", "Games covered", "Players reported", "Standouts not on our radar"]
+    s.note("home: the four sections", None if heads == want else str(heads))
+    s.note("home: Position and League filters", None if s.page.locator("#hm-pos").count() and s.page.locator("#hm-lg").count() else "missing")
     s.shot("first_view", w)
+    s.shot("briefing_full", w, full=True)
+    # N54: one column per day; a day with games shows only its games below, again shows all
+    cols = s.page.locator("#hm-view .hm-dcol")
+    s.note("home: one column per day", None if cols.count() == 7 else f"{cols.count()} columns")
+    day = s.page.locator("#hm-view .hm-dcol:not([disabled])").first
+    if day.count():
+        total = s.page.locator("#hm-view .hm-card .hm-fx > li").count()
+        s.step("home: click a day", lambda p: (day.click(timeout=3000), p.wait_for_timeout(200)))
+        shown = s.page.locator("#hm-view .hm-card .hm-fx > li:not([hidden])").count()
+        s.note("home: only that day's games", None if s.page.locator("#hm-view .hm-filt").count() and 0 < shown <= total
+               and s.page.locator('#hm-view .hm-dcol[aria-pressed="true"]').count() == 1 else f"{shown} of {total}")
+        s.step("home: Show the whole week", lambda p: (p.locator("#hm-view [data-clear]").click(timeout=3000), p.wait_for_timeout(200)))
+        s.note("home: every game again", None if s.page.locator("#hm-view .hm-card .hm-fx > li:not([hidden])").count() == total else "still filtered")
+    # N57: hide the menu, remembered on the next page; Menu brings it back
+    clash = s.page.evaluate("""() => { const a = document.querySelector('#nav-hide').getBoundingClientRect();
+        const b = document.querySelector('.brand b').getBoundingClientRect();
+        return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top); }""")
+    s.note("menu: Hide button clear of the brand name", "overlaps" if clash else None)
+    s.step("menu: Hide", lambda p: (p.locator("#nav-hide").click(timeout=3000), p.wait_for_timeout(200)))
+    s.note("menu: hidden, Menu button shown", None if s.page.locator("nav").is_hidden() and s.page.locator("#nav-menu").is_visible() else "still shown")
+    s.shot("menu_hidden", w)
+    s.goto("/players", check=False)
+    s.note("menu: still hidden on the next page", None if s.page.locator("nav").is_hidden() else "shown again")
+    s.step("menu: Menu", lambda p: (p.locator("#nav-menu").click(timeout=3000), p.wait_for_timeout(200)))
+    s.note("menu: back", None if s.page.locator("nav").is_visible() and s.page.locator("#nav-menu").is_hidden() else "not back")
+    s.goto("/", check=False)
+    s.page.wait_for_selector("#hm-view .hm-mast", timeout=20000)
+    # Print or save as PDF: the briefing alone (no nav, no controls)
+    s.page.emulate_media(media="print")
+    hidden = s.page.evaluate("() => ['nav', '.hm-bar'].every(q => getComputedStyle(document.querySelector(q)).display === 'none')")
+    s.note("home: print shows the briefing alone", None if hidden else "nav or controls printed")
+    s.shot("briefing_print", w, full=True)
+    s.page.emulate_media(media="screen")
+    s.step("home: 2 weeks", lambda p: p.locator('#hm-rg [data-r="2"]').click(timeout=3000))
+    s.page.wait_for_function("() => document.querySelector('#hm-view h1')?.textContent === 'Previous 2 weeks'", timeout=20000)
+    s.note("home: 2 weeks heading", None)
+    head = s.page.locator(".hm-mast .hm-head")
+    path = s.out / f"home_two_weeks_head_{w}.png"
+    head.screenshot(path=str(path))
+    s.shots.append(str(path))
+    # owner 2026-12-07: the heading must not be squeezed by the figures beside it
+    wrapped = s.page.evaluate("() => { const h = document.querySelector('.hm-mast h1'); return h.getBoundingClientRect().height > parseFloat(getComputedStyle(h).lineHeight) * 1.5; }")
+    s.note("home: 2 weeks heading on one line", "wraps" if wrapped else None)
+    s.step("home: Upcoming week", lambda p: p.locator('#hm-wk [data-w="next"]').click(timeout=3000))
+    s.page.wait_for_function("() => document.querySelector('#hm-view h1')?.textContent === 'Upcoming 2 weeks'", timeout=20000)
+    figs = s.page.locator("#hm-view .hm-fig span").all_inner_texts()
+    s.note("home: upcoming figures", None if figs == ["Assigned games", "Live", "Video"] else str(figs))
+    # an assigned game shows, with Live (a test scout on a free game; removed at the end)
+    H = {"X-LOFC-Request": "1"}
+    free = s.page.evaluate("async () => (await (await fetch('/api/fixtures?win=7')).json()).games.filter(g => !g.scout && !g.manual).map(g => g.key)[0] || ''")
+    if free:
+        s.page.request.post(s.base + "/api/fixtures/assign", data={"key": free, "name": "Harness Scout"}, headers=H)
+        try:
+            s.goto("/?view=next", check=False)
+            s.page.wait_for_selector("#hm-view .hm-fx li", timeout=20000)
+            row = s.page.locator("#hm-view .hm-fx li").first.inner_text()
+            s.note("home: an assigned game is listed, Live", None if "Harness Scout" in row and "Live" in row else row)
+            s.shot("briefing_upcoming_assigned", w, full=True)
+        finally:
+            s.page.request.post(s.base + "/api/fixtures/assign", data={"key": free, "name": ""}, headers=H)
+    s.note("home: in the nav", None if s.page.locator('nav a.home-link.on').count() else "no Home link")
+    # Open report opens that report on Scout reports
+    s.goto("/", check=False)
+    s.page.wait_for_selector("#hm-view .hm-mast", timeout=20000)
+    op = s.page.locator('#hm-view a[href^="/scout-reports?open="]').first
+    if op.count():
+        s.step("home: Open report", lambda p: op.click(timeout=3000), expect_nav=True)
+        s.page.wait_for_selector("#sr-detail *", timeout=20000)
+        s.note("home: the report opens", None if s.page.locator("#sr-detail").inner_text().strip() else "empty")
 
 
 # -- Report ---------------------------------------------------------------------------------
@@ -1312,7 +1456,7 @@ def _report_file_problems(name, text, suffix):
 
 def report_downloads(s, w):
     """Both downloads are the preview's own layout in one self-contained file; the photo is in
-    both, the writer's availability rows only in the authored one."""
+    both, the writer's Availability (%) only in the authored one (N53)."""
     s.goto(REPORT_BASE, check=False)
     _report_ready(s)
     s.note("report: photo box on screen", None if s.page.locator("#rp-photo").is_visible()
@@ -1331,23 +1475,22 @@ def report_downloads(s, w):
     pw = (s.page.locator("#rp-photo-img").bounding_box() or {}).get("width", 0)
     s.note("report: photo at least 150px wide", None if pw >= 150 else f"{pw:.0f}px")
     s.step("report: open the form", lambda p: p.locator("#rp-write").click(timeout=3000))
-    s.step("report: add an availability row", lambda p: p.locator("#f-avail-add").click(timeout=3000))
-    row = s.page.locator("#f-avail .rp-avrow").last
-    if not row.count():
-        return s.note("report: availability row", "no row added")
-    s.step("report: fill the row", lambda p: (
-        row.locator("[data-av=dates]").fill("Oct–Dec 2025", timeout=3000),
-        row.locator("[data-av=injury]").fill("Hamstring tear", timeout=3000),
-        row.locator("[data-av=missed]").fill("6", timeout=3000), p.wait_for_timeout(300)))
+    box = s.page.locator("#f-avpct")
+    s.note("report: Availability (%) box pre-filled with our figure",
+           None if box.count() and (box.input_value() or "").isdigit() or "Not known" in s.page.inner_text("#p-avail")
+           else "box missing or empty")
+    s.note("report: no injury rows or table", None if not s.page.locator("#f-avail-add, .rp-avtab").count() else "old rows still there")
+    s.note("report: scrape date line", None if "Transfermarkt injuries last updated" in s.page.inner_text("#f-avasof") else "no date line")
+    s.step("report: type 87 in Availability (%)", lambda p: (box.fill("87", timeout=3000), p.wait_for_timeout(300)))
     av = s.page.inner_text("#p-avail")
-    s.note("report: row in the availability section", None if "Hamstring tear" in av and "Oct–Dec 2025" in av else av[:120])
+    s.note("report: 87% in the availability section, no matches-missed note", None if "87%" in av and "matches missed" not in av else av[:120])
     s.page.evaluate("window.scrollTo(0, 0)")
     s.shot("photo_and_availability", w, full=True)
     name, text = _report_file(s, "#rp-dl", "report: Download report")
     s.note("report: authored file is the preview layout", _report_file_problems(name, text, "_report.html"))
     if name:
-        s.note("report: authored file has the photo and the row",
-               None if "data:image/jpeg" in text and "Hamstring tear" in text else "photo or row missing")
+        s.note("report: authored file has the photo and 87%",
+               None if "data:image/jpeg" in text and "87%" in text else "photo or 87% missing")
         out = s.out / f"{s.cur_page}_downloaded_report.html"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8")
@@ -1381,8 +1524,8 @@ def report_downloads(s, w):
             fresh.close()
     name, text = _report_file(s, "#rp-dl-data", "report: Download data-only report (photo)")
     if name:
-        s.note("report: data-only file has the photo, not the writer's rows",
-               None if "data:image/jpeg" in text and "Hamstring tear" not in text else "photo missing or rows present")
+        s.note("report: data-only file has the photo, not the writer's 87%",
+               None if "data:image/jpeg" in text and "87%" not in text else "photo missing or 87% present")
     s.step("report: remove the photo", lambda p: p.locator("#rp-photo-del").click(timeout=3000))
     s.note("report: photo removed", None if s.page.locator("#rp-photo-img").is_hidden() else "still shown")
     _clear_drafts(s)
@@ -1420,12 +1563,8 @@ def report_download_fits(s, w):
         "#rp-photo-file", files=[{"name": "p.png", "mimeType": "image/png", "buffer": _PHOTO_PNG}]),
         p.wait_for_timeout(500)))
     s.step("report: open the form", lambda p: p.locator("#rp-write").click(timeout=3000))
-    s.step("report: add an availability row", lambda p: p.locator("#f-avail-add").click(timeout=3000))
-    row = s.page.locator("#f-avail .rp-avrow").last
-    s.step("report: fill the row", lambda p: (
-        row.locator("[data-av=dates]").fill("Oct–Dec 2025", timeout=3000),
-        row.locator("[data-av=injury]").fill("Hamstring tear", timeout=3000),
-        row.locator("[data-av=missed]").fill("6", timeout=3000), p.wait_for_timeout(300)))
+    s.step("report: type 87 in Availability (%)", lambda p: (
+        p.locator("#f-avpct").fill("87", timeout=3000), p.wait_for_timeout(300)))
     s.page.set_viewport_size({"width": 1920, "height": 900})     # the owner's window: the radar drawn large
     s.page.wait_for_timeout(500)
     files = {}
@@ -1609,11 +1748,7 @@ def report_draft(s, w):
         s.step("report: open the form", lambda p: p.locator("#rp-write").click(timeout=3000))
     ta = s.page.locator('#f-text textarea[data-key="summary"]')
     s.step("report: draft: type a summary", lambda p: ta.fill("Draft kept: sharp in the box.", timeout=3000))
-    s.step("report: draft: add a row", lambda p: p.locator("#f-avail-add").click(timeout=3000))
-    row = s.page.locator("#f-avail .rp-avrow").last
-    s.step("report: draft: fill the row", lambda p: (
-        row.locator("[data-av=dates]").fill("Jan–Feb 2026", timeout=3000),
-        row.locator("[data-av=injury]").fill("Ankle sprain", timeout=3000)))
+    s.step("report: draft: Availability 64%", lambda p: p.locator("#f-avpct").fill("64", timeout=3000))
     s.step("report: draft: choose a photo", lambda p: (p.set_input_files(
         "#rp-photo-file", files=[{"name": "p.png", "mimeType": "image/png", "buffer": _PHOTO_PNG}]),
         p.wait_for_timeout(900)))
@@ -1622,14 +1757,13 @@ def report_draft(s, w):
     _report_ready(s)
     s.page.wait_for_timeout(900)
     got = {"summary": ta.input_value() if ta.count() else None,
-           "row": s.page.locator("#f-avail [data-av=injury]").first.input_value()
-           if s.page.locator("#f-avail [data-av=injury]").count() else None,
+           "row": s.page.locator("#f-avpct").input_value() if s.page.locator("#f-avpct").count() else None,
            "photo": (s.page.locator("#rp-photo-img").get_attribute("src") or "")[:15]}
     s.note("report: draft restored after leaving the page",
-           None if got["summary"] == "Draft kept: sharp in the box." and got["row"] == "Ankle sprain"
+           None if got["summary"] == "Draft kept: sharp in the box." and got["row"] == "64"
            and got["photo"].startswith("data:image/jpeg") else got)
     s.note("report: restored draft is in the preview",
-           None if "sharp in the box" in s.page.inner_text("#c-summary") and "Ankle sprain" in s.page.inner_text("#p-avail")
+           None if "sharp in the box" in s.page.inner_text("#c-summary") and "64%" in s.page.inner_text("#p-avail")
            else "preview not redrawn")
     s.shot("draft_restored", w, full=True)
     # owner 2026-11-13: Clear draft asks first, inline: "Clear your draft? Yes · No"
@@ -1644,8 +1778,8 @@ def report_draft(s, w):
     s.step("report: Clear draft (asks again)", lambda p: p.locator("#rp-draft-clear").click(timeout=3000))
     s.step("report: Yes clears", lambda p: (p.locator("#rp-draft-yes").click(timeout=3000), p.wait_for_timeout(600)))
     left = s.page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('lofc.report.draft.'))")
-    s.note("report: Clear draft empties the form, rows, photo and storage",
-           None if ta.input_value() == "" and not s.page.locator("#f-avail .rp-avrow").count()
+    s.note("report: Clear draft empties the form, puts our availability back, photo and storage",
+           None if ta.input_value() == "" and s.page.locator("#f-avpct").input_value() != "64"
            and s.page.locator("#rp-photo-img").is_hidden() and not left else left)
     s.goto(REPORT_BASE, check=False)
     _report_ready(s)
@@ -2569,14 +2703,20 @@ def scout_name_opens_card(s, w):
 
 
 def scout_sort(s, w):
+    """Joe 2026-12-04: Submitted (newest first by default) and Match date columns, Squad role."""
     s.goto(SR_PATH, check=False)
-    b = s.page.locator("#sr-thead [data-sort=Watched]")
-    s.step("scout reports: sort by Watched", lambda p: b.click(timeout=3000))
-    first = s.page.locator("#sr-body tr td").first.inner_text()
-    s.step("scout reports: sort by Watched (descending)", lambda p: s.page.locator("#sr-thead [data-sort=Watched]").click(timeout=3000))
-    first_d = s.page.locator("#sr-body tr td").first.inner_text()
+    heads = [h.replace("ⓘ", "").strip() for h in s.page.locator("#sr-thead th").all_inner_texts()]
+    s.note("scout reports: Submitted, Match date, Squad role columns",
+           None if heads[:2] == ["Submitted", "Match date"] and "Squad role" in heads else str(heads[:8]))
+    subs = [t for t in s.page.locator("#sr-body tr td:first-child").all_inner_texts()[:30] if t != "—"]
+    s.note("scout reports: newest submitted first", None if subs == sorted(subs, reverse=True) else str(subs[:6]))
+    b = s.page.locator('#sr-thead [data-sort="Match date"]')
+    s.step("scout reports: sort by Match date", lambda p: b.click(timeout=3000))
+    first = s.page.locator("#sr-body tr td:nth-child(2)").first.inner_text()
+    s.step("scout reports: sort by Match date (descending)", lambda p: s.page.locator('#sr-thead [data-sort="Match date"]').click(timeout=3000))
+    first_d = s.page.locator("#sr-body tr td:nth-child(2)").first.inner_text()
     s.note("scout reports: sort flips", None if first <= first_d else f"{first} / {first_d}")
-    s.note("scout reports: sort in the URL", None if "sort=Watched" in s.page.url and "dir=desc" in s.page.url else s.page.url)
+    s.note("scout reports: sort in the URL", None if "sort=Match" in s.page.url and "dir=desc" in s.page.url else s.page.url)
 
 
 # -- Watchlist --------------------------------------------------------------------------------
@@ -4166,6 +4306,10 @@ def fixtures_views_and_filters(s, w):
     if w >= 1280:
         s.note("fixtures: More filters options on one line", None if all(g[1] <= 4 for g in geo) else str([g for g in geo if g[1] > 4]))
     s.shot("fixtures_more_filters", w)
+    # owner 2026-12-04 (N46): the IMPECT Form row is a filter like the others
+    s.step("fixtures: IMPECT top 20% in 3+ of last 5", lambda p: p.locator('[data-g="iform"] label:has(input[value="i5"])').click(timeout=3000))
+    s.note("fixtures: IMPECT form filter counted", None if "(1 on)" in s.page.inner_text("#fx-more-n") else s.page.inner_text("#fx-more-n"))
+    s.step("fixtures: IMPECT filter off", lambda p: p.locator('[data-g="iform"] label:has(input[value="i5"])').click(timeout=3000))
     s.step("fixtures: U23", lambda p: p.locator('[data-g="age"] label:has(input[value="23"])').click(timeout=3000))
     s.note("fixtures: filter count shown", None if "(1 on)" in s.page.inner_text("#fx-more-n") else s.page.inner_text("#fx-more-n"))
     if s.page.locator("#fx-clear").count():
@@ -4326,7 +4470,7 @@ def fixtures_scout_plan(s, w):
     s.goto("/fixtures", check=False)
     if not _fx_ready(s):
         return s.note("fixtures: scout plan", skipped="no fixtures here")
-    box = s.page.locator("tr.fx-row.open input.fx-assign").first
+    box = s.page.locator("tr.fx-row.open select.fx-assign").first
     if not box.count():
         return s.note("fixtures: scout plan", skipped="cannot assign here")
     key = box.get_attribute("data-as")
@@ -4337,10 +4481,25 @@ def fixtures_scout_plan(s, w):
     if not prev and grey.count():
         s.step("fixtures: click a greyed tick", lambda p: grey.click(timeout=3000))
         s.note("fixtures: greyed tick says Assign a scout first", None if "Assign a scout first" in msg() else f"got {msg()!r}")
-    s.step("fixtures: assign a test scout", lambda p: (box.fill("Harness Scout"), box.press("Enter"), box.blur()))
+    # owner 2026-12-04 (N51): a drop-down of the report scouts, ending "Assign a new scout…"
+    opts = box.locator("option").all_inner_texts()
+    s.note("fixtures: scout drop-down ends Assign a new scout…",
+           None if opts and opts[-1] == "Assign a new scout…" and len(opts) > 2 else str(opts[:4] + opts[-1:]))
+    def new_scout(p, sel, name):
+        sel.select_option("__new__")
+        nb = p.locator(f'#fx-list input.fx-assign[data-as="{key}"]').first
+        nb.fill(name); nb.press("Enter")
+    s.step("fixtures: assign a test scout", lambda p: new_scout(p, box, "Harness Scout"))
     s.page.wait_for_timeout(800)
     s.note("fixtures: assigning says Saved", None if msg().startswith("Saved: Harness Scout assigned to") else f"got {msg()!r}")
     s.shot("fixtures_saved_msg", w)
+    # owner 2026-12-04 (N47): Live or Video once assigned; a new assignment starts Live
+    live = s.page.locator(f'#fx-list [data-how="{key}"][data-v="Live"]').first
+    s.note("fixtures: a new assignment starts Live", None if live.count() and live.get_attribute("aria-pressed") == "true" else "Live not pressed")
+    s.step("fixtures: choose Video", lambda p: p.locator(f'#fx-list [data-how="{key}"][data-v="Video"]').first.click(timeout=3000))
+    s.page.wait_for_timeout(600)
+    s.note("fixtures: Video says Saved", None if msg().endswith(", Video") else f"got {msg()!r}")
+    s.shot("fixtures_live_video", w)
     on = s.page.locator("tr.fx-open .fx-wc input:not([disabled])").count()
     s.note("fixtures: Watch ticks open once a scout is assigned", None if on else "ticks still disabled")
     if not prev and on:
@@ -4367,7 +4526,7 @@ def fixtures_scout_plan(s, w):
     s.shot("fixtures_scout_plan", w, full=True)
     # owner 2026-12-04 (N42): changing the scout in Scout plan says so; Unassign is one click
     pb = s.page.locator(f'.fx-plan-g [data-as="{key}"]')
-    s.step("fixtures: change the scout in Scout plan", lambda p: (pb.fill("Harness Scout 2"), pb.press("Enter"), pb.blur()))
+    s.step("fixtures: change the scout in Scout plan", lambda p: new_scout(p, pb, "Harness Scout 2"))
     s.page.wait_for_timeout(800)
     s.note("fixtures: Scout plan change says Saved", None if msg().startswith("Saved: Harness Scout 2 assigned to") else f"got {msg()!r}")
     if not prev:
@@ -4377,7 +4536,7 @@ def fixtures_scout_plan(s, w):
         s.note("fixtures: unassigned game leaves Scout plan", None if not s.page.locator(f'.fx-plan-g [data-as="{key}"]').count() else "still listed")
     else:   # put it back as it was
         pb = s.page.locator(f'.fx-plan-g [data-as="{key}"]')
-        s.step("fixtures: put the scout back", lambda p: (pb.fill(prev), pb.press("Enter"), pb.blur()))
+        s.step("fixtures: put the scout back", lambda p: pb.select_option(prev))
         s.page.wait_for_timeout(800)
     s.step("fixtures: back to All games", lambda p: p.locator('#fx-tabs [data-t="all"]').click(timeout=3000))
 
@@ -4457,8 +4616,8 @@ PAGES = {
         players_form_filter]},
     "card": {"path": "/player/39154/5/318", "exercise": True, "scenarios": [
         card_no_assess, card_back_link, card_money_switch, card_rank_as, card_zones, card_squad_season,
-        card_watchlist, card_radars, card_rated_tables, card_extra_tables, card_strengths_no_overlap,
-        card_other_players, card_similar, card_game_performances, card_game_performances_empty, card_unranked_player]},
+        card_watchlist, card_radars, card_rated_tables, card_extra_tables, card_strengths_no_overlap, card_redesign,
+        card_other_players, card_similar, card_generate_report, card_game_performances, card_game_performances_empty, card_unranked_player]},
     "compare": {"path": "/compare?season=318&position=Winger", "exercise": True, "scenarios": [
         compare_three_players_every_width, compare_defaults_fill_the_url,
         compare_position_season_back_forward, compare_pick_from_pool_list,

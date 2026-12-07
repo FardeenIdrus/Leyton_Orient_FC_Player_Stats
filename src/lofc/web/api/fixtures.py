@@ -5,6 +5,7 @@ and why. Every fact comes from `lofc.core.fixtures`; nothing here feeds the rank
     GET  /api/fixtures?win=7|14|past                  games, their players and why, assignments
     GET  /api/fixtures/xlsx?win=..&keys=m:1,x:2       the games shown, as Excel
     POST /api/fixtures/assign      {key, user_id}     head of recruitment / admin (null clears)
+    POST /api/fixtures/how         {key, how}         Live / Video for an assigned game (same roles)
     POST /api/fixtures/games       {date, time, competition, home, away}   any user adds a game
     POST /api/fixtures/games/{id}/remove              whoever added it, or head of recruitment / admin
     POST /api/fixtures/link        {submission_id, player_id}   head of recruitment / admin
@@ -57,7 +58,7 @@ def _base(season_id: int, day: str) -> tuple:
     F = {
         "matches": q(f"SELECT match_id, competition_id, scheduled_at, home_squad_id, away_squad_id, home_name, "
                      f"away_name, available FROM impect_matches WHERE season_id = :s AND competition_id IN ({inl})"),
-        "rows": q(f"SELECT player_id, match_id, squad_id, competition_id, minutes, position_group FROM player_match_scores "
+        "rows": q(f"SELECT player_id, match_id, squad_id, competition_id, minutes, position_group, impect_pct FROM player_match_scores "
                   f"WHERE season_id = :s AND player_id IS NOT NULL AND competition_id IN ({inl})"),
         "club": q(f"SELECT player_id, match_id, minutes, overall_pct FROM player_match_club "
                   f"WHERE season_id = :s AND player_id IS NOT NULL AND competition_id IN ({inl})"),
@@ -103,6 +104,12 @@ def _reports() -> pd.DataFrame:
                        _engine())
 
 
+def report_scouts(reports: pd.DataFrame) -> list[str]:
+    """The scouts to assign (owner 2026-12-04, N51): every name on the scout reports, A-Z."""
+    names = {str(n).strip() for n in reports["scout"].dropna() if str(n).strip()}
+    return sorted(names, key=str.lower)
+
+
 def _watch() -> dict:
     from lofc.store import watchlist
     df = watchlist.load(_engine())
@@ -129,8 +136,9 @@ def window(win: str, now: pd.Timestamp):
     return (today - pd.Timedelta(days=days), now) if win == "past" else (now - pd.Timedelta(hours=3), today + pd.Timedelta(days=days + 1))
 
 
-def build(win: str, user: WebUser, now: pd.Timestamp | None = None) -> dict:
-    """The page as plain data. Players are sent for the clubs in the listed games only."""
+def build(win: str, user: WebUser, now: pd.Timestamp | None = None, full: bool = False) -> dict:
+    """The page as plain data. Players are sent for the clubs in the listed games only.
+    `full`: every game's scout, whatever the role (Home's briefing for staff who cannot assign)."""
     from lofc.config import settings
     from lofc.core import fixtures as fx
     from lofc.dashboard import auth
@@ -191,23 +199,24 @@ def build(win: str, user: WebUser, now: pd.Timestamp | None = None) -> dict:
         a = assigned.get(g["key"]) or {}
         g["assigned"] = a.get("user_id")                       # "Assigned to me"
         g["scout"] = names_by_id.get(a.get("user_id")) or a.get("name")
+        g["how"] = a.get("how") if g["scout"] else None         # Live / Video (N47)
         g["watch"] = [str(p) for p in watches.get(g["key"], [])]
         g["region"] = [squads.get(g[k], {}).get("region") for k in ("hs", "as")]
         if win == "past":
             g["reports"] = fx.reports_at(rep_days, g["at"], g["home"], g["away"])
             g["covered"] = fx.covered_by(g["reports"])
             g["stand"] = stand.get(int(g["key"][2:]), []) if g["key"].startswith("m:") else []
-            # how each reported player did in this game (any score, 45+ min), for By scout
+            # how each reported player did in this game (any score, 20+ min), for By scout
             mid = int(g["key"][2:]) if g["key"].startswith("m:") else None
             g["gp"] = {str(r["pid"]): scores[(mid, r["pid"])] for r in g["reports"]
                        if mid is not None and r["pid"] is not None and (mid, r["pid"]) in scores}
-    if not can_assign:                                   # D3: a scout sees only his own games
+    if not can_assign and not full:                      # D3: a scout sees only his own games
         games = scout_view(games, user)
     return {"window": win, "now": now.isoformat(), "season": season, "games": games, "players": {str(k): v for k, v in out_players.items()},
             "squads": {str(k): v for k, v in squads.items() if k in sq_in},
             "users": [{"id": u["id"], "name": u["name"]} for u in people] if can_assign
                      else [{"id": user.id, "name": user.full_name}],
-            "typed_scouts": st.typed_names(_engine()) if can_assign else [],
+            "report_scouts": report_scouts(reports) if can_assign else [],
             "me_name": user.full_name,
             "me": user.id, "can_assign": auth.can(user.role, "assign_scouts"), "regions": fx.REGIONS,
             "clubs": sorted(({"id": k, "name": v["name"], "lg": names.get(v["comp"], "")} for k, v in squads.items()),
@@ -226,25 +235,32 @@ def scout_view(games: list, user) -> list:
     for g in games:
         mine = _is_me(g, user)
         out.append({**g, "scout": g.get("scout") if mine else None,
-                    "assigned": g.get("assigned") if mine else None,
+                    "assigned": g.get("assigned") if mine else None, "how": g.get("how") if mine else None,
                     "watch": g.get("watch", []) if mine else []})
     return out
 
 
-def plan_workbook(data: dict, scouts: list[str]) -> bytes:
+def plan_workbook(data: dict, scouts: list[str], for_scout: bool = False) -> bytes:
     """Scout plans (owner 2026-11-30, N33): one sheet per scout -- his games in date order, a
     shaded row per game, then one row per player he is to watch. Sent to a scout, the file
-    holds only his own sheet (one file per scout, D1)."""
+    holds only his own sheet (one file per scout, D1).
+    Columns (Joe / owner 2026-12-04, N45): the file for a scout = Scout, Club, Player, Position,
+    Age, Season Overall; the all-scouts file keeps Last 5 games and Previous reports, no Why watch."""
     import io
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     bold, head, game = Font(bold=True), PatternFill("solid", fgColor="E6EEF8"), PatternFill("solid", fgColor="F1F2F4")
     wrap = Alignment(wrap_text=True, vertical="top")
+    if for_scout:
+        heads, widths = ["Scout", "Club", "Player", "Position", "Age", "Season Overall"], (20, 24, 26, 18, 6, 14)
+    else:
+        heads = ["Player", "Club", "Position", "Age", "Last 5 games", "Season Overall", "Previous reports"]
+        widths = (26, 22, 16, 6, 22, 14, 40)
     wb = Workbook()
     wb.remove(wb.active)
     for scout in scouts:
         ws = wb.create_sheet(str(scout)[:31] or "Scout")
-        ws.append(["Player", "Club", "Position", "Age", "Why watch", "Last 5 games", "Season Overall", "Previous reports"])
+        ws.append(heads)
         for c in ws[1]:
             c.font, c.fill = bold, head
         mine = sorted((g for g in data["games"] if g.get("scout") and str(g["scout"]).strip().lower() == str(scout).strip().lower()),
@@ -254,7 +270,7 @@ def plan_workbook(data: dict, scouts: list[str]) -> bytes:
         for g in mine:
             at = pd.Timestamp(g["at"]).tz_localize("UTC").tz_convert(LONDON)
             ws.append([f"{at.strftime('%a %d %b %H:%M')} · {g['home']} v {g['away']} · {g['lg']}"])
-            ws.merge_cells(start_row=ws.max_row, start_column=1, end_row=ws.max_row, end_column=8)
+            ws.merge_cells(start_row=ws.max_row, start_column=1, end_row=ws.max_row, end_column=len(heads))
             ws.cell(ws.max_row, 1).font, ws.cell(ws.max_row, 1).fill = bold, game
             ps = [data["players"].get(str(pid)) for pid in g.get("watch", [])]
             ps = [p for p in ps if p]
@@ -262,15 +278,19 @@ def plan_workbook(data: dict, scouts: list[str]) -> bytes:
                 ws.append(["No players chosen yet."])
             for p in ps:
                 ov = p.get("ov") if p.get("ov") is not None else p.get("ovu")
-                ws.append([p["n"], data["squads"].get(str(p["sq"]), {}).get("name") or "", p.get("pos"), p.get("age"),
-                           "\n".join(why(p)), " ".join("—" if x is None else f"{x}%" for x in (p.get("f") or [])[-5:]) or "no game data",
-                           ov if ov is not None else "not rated",
-                           "\n".join(f"{r['v'] or '—'} {pd.Timestamp(r['d']).strftime('%d %b %Y') if r['d'] else ''} ({r['s'] or '?'})"
-                                     for r in p.get("rep", [])) or "Never scouted"])
+                ov = ov if ov is not None else "not rated"
+                club = data["squads"].get(str(p["sq"]), {}).get("name") or ""
+                if for_scout:
+                    ws.append([g["scout"], club, p["n"], p.get("pos"), p.get("age"), ov])
+                else:
+                    ws.append([p["n"], club, p.get("pos"), p.get("age"),
+                               " ".join("—" if x is None else f"{x}%" for x in (p.get("f") or [])[-5:]) or "no game data", ov,
+                               "\n".join(f"{r['v'] or '—'} {pd.Timestamp(r['d']).strftime('%d %b %Y') if r['d'] else ''} ({r['s'] or '?'})"
+                                         for r in p.get("rep", [])) or "Never scouted"])
                 for c in ws[ws.max_row]:
                     c.alignment = wrap
             ws.append([])
-        for col, w in zip("ABCDEFGH", (26, 22, 16, 6, 40, 22, 14, 40)):
+        for col, w in zip("ABCDEFG", widths):
             ws.column_dimensions[col].width = w
         ws.freeze_panes = "A2"
     buf = io.BytesIO()
@@ -448,6 +468,20 @@ async def assign(request: Request, user: WebUser = Depends(write_user)):
     return {"ok": True}
 
 
+@router.post("/api/fixtures/how")
+async def set_how(request: Request, user: WebUser = Depends(write_user)):
+    """Live or Video for an assigned game (owner 2026-12-04, N47; head of recruitment / admin)."""
+    from lofc.store import fixtures as st
+    _need_assign(user)
+    b = await request.json()
+    key, how = str(b.get("key") or ""), str(b.get("how") or "")
+    if how not in st.HOWS:
+        raise HTTPException(status_code=400, detail="Live or Video")
+    if not await run_in_threadpool(st.set_how, _engine(), key, how):
+        raise HTTPException(status_code=400, detail="Assign a scout first")
+    return {"ok": True}
+
+
 @router.post("/api/fixtures/watch")
 async def set_one(request: Request, user: WebUser = Depends(write_user)):
     """Tick or untick one player for an assigned game (head of recruitment / admin)."""
@@ -486,7 +520,7 @@ async def plan_xlsx(scout: str = "", win: str = "7", user: WebUser = Depends(cur
     if not auth.can(user.role, "assign_scouts") and name.lower() != str(user.full_name).strip().lower():
         raise HTTPException(status_code=403, detail="You can download your own plan only.")
     data = await run_in_threadpool(build, win if win in ("7", "14") else "7", user)
-    body = await run_in_threadpool(plan_workbook, data, [name])
+    body = await run_in_threadpool(plan_workbook, data, [name], True)
     return Response(body, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": csv_disposition(f"Scout plan - {name} - {pd.Timestamp.now().date()}.xlsx")})
 

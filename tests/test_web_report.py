@@ -177,10 +177,13 @@ def test_thin_pool_data_only_withholds_the_composite(fake):
         assert "4.49" not in str(j)
 
 
-def test_page_has_the_photo_box_and_availability_rows(fake):
+def test_page_has_the_photo_box_and_availability_percent(fake):
+    """N53 (owner 2026-12-07): one Availability (%) box, 0-100, instead of injury rows."""
     t = _client().get("/report?player=39154&competition=5&season=318").text
     assert 'id="rp-photo"' in t and 'accept="image/*"' in t and "Add photo" in t
-    assert 'id="f-avail"' in t and 'id="f-avail-add"' in t
+    assert 'id="f-avpct"' in t and 'type="number"' in t and 'min="0"' in t and 'max="100"' in t
+    assert "Availability (%)" in t and 'id="f-avasof"' in t
+    assert 'id="f-avail-add"' not in t and "Availability history" not in t
     assert 'id="rp-dl-data"' in t and "<a class=\"btn\" id=\"rp-dl-data\"" not in t
 
 
@@ -287,3 +290,33 @@ def test_draft_is_kept_in_the_browser_only(fake):
     assert "localStorage" not in rules                # storage is passed in (testable, optional)
     page = (js / "report.js").read_text()
     assert "./report_draft.js" in page and "localStorage" in page
+
+
+def test_the_page_still_shows_the_advisory_while_the_report_is_made():
+    """N50: only the download drops the flags; the page draws them as before."""
+    from pathlib import Path
+    import lofc.web
+    js = (Path(lofc.web.__file__).parent / "static" / "js" / "report.js").read_text()
+    assert "rp-flags" in js and "Flags are advisory and never exclude a player." in js
+
+
+def test_form_says_when_injuries_were_last_scraped(fake, monkeypatch):
+    """N53: a small line under the % box gives the date of the last Transfermarkt injury scrape;
+    no line when the date is not known."""
+    import datetime as dt
+    monkeypatch.setattr(report_api, "_injuries_scraped_on", lambda: dt.date(2026, 8, 24))
+    j = _client().get(KEY).json()
+    assert j["form"]["avail_as_of"] == "Transfermarkt injuries last updated 24 Aug 2026"
+    monkeypatch.setattr(report_api, "_injuries_scraped_on", lambda: None)
+    assert _client().get(KEY).json()["form"]["avail_as_of"] is None
+
+
+def test_availability_percent_replaces_the_injury_table_in_the_js():
+    """N53: the writer's % is drawn in the report; no injury table is drawn any more."""
+    from pathlib import Path
+    import lofc.web
+    js = Path(lofc.web.__file__).parent / "static" / "js"
+    page = (js / "report.js").read_text()
+    assert "f-avpct" in page and "rp-avtab" not in page and "addAvailRow" not in page
+    rules = (js / "report_draft.js").read_text()
+    assert "d.avpct" in rules

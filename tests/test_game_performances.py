@@ -14,7 +14,7 @@ def _games(n=12):
         "home_name": ["Orient" if i % 2 == 0 else f"Opp {i}" for i in range(n)],
         "away_name": [f"Opp {i}" if i % 2 == 0 else "Orient" for i in range(n)],
         "competition_id": 4, "position_group": "Winger",
-        "minutes": [90.0] * (n - 1) + [30.0],
+        "minutes": [90.0] * (n - 1) + [15.0],
         "impect": [1.0] * n, "offensive": [1.0] * n, "defensive": [1.0] * n,
         "impect_pct": [10, 50, 90, 85, 81, 20, 19.9, 80, 80.1, 99, 95, 70],
         "offensive_pct": [50] * n, "defensive_pct": [None] * n})
@@ -28,13 +28,13 @@ def test_last_ten_games_oldest_first_with_opponent_and_levels():
     assert first["opponent"] == "Opp 2" and first["home"] is True and first["minutes"] == 90
     assert first["scores"]["impect"] == {"pct": 90, "level": "Top"}
     assert g[1]["opponent"] == "Opp 3" and g[1]["home"] is False
-    assert g[-1]["counted"] is False                                    # 30 minutes: not counted
+    assert g[-1]["counted"] is False                                    # 15 minutes: not counted (N38: 20+ counts)
     assert g[0]["scores"]["defensive"] == {"pct": None, "level": None}
 
 
-def test_counts_only_games_of_45_minutes():
+def test_counts_only_games_of_20_minutes():
     out = gp.block(_games(), league_names={4: "League One"})
-    # last 10 = pcts 90, 85, 81, 20, 19.9, 80, 80.1, 99, 95 (90 min) + 70 (30 min, not counted).
+    # last 10 = pcts 90, 85, 81, 20, 19.9, 80, 80.1, 99, 95 (90 min) + 70 (15 min, not counted).
     # Shown as whole numbers and levelled on what is shown: 19.9 -> 20 (Average), 80.1 -> 80
     # (Average), so a dot never reads "20%" in red.
     assert out["counts"]["impect"] == {"Top": 5, "Average": 4, "Low": 0}
@@ -48,11 +48,11 @@ def test_one_line_names_the_pool_of_games():
     line under the heading naming what each game is compared with. The position is named only
     when every game shown was at one position (each game is measured at the position he played)."""
     out = gp.block(_games(), league_names={4: "League One"})
-    assert out["pool"] == "Each game vs every Winger game (45+ min), League One this season"
+    assert out["pool"] == "Each game vs every Winger game (20+ min), League One this season"
     assert "club_note" not in out
     mixed = _games().assign(position_group=["Winger"] * 11 + ["Striker"])
     assert gp.block(mixed, league_names={4: "League One"})["pool"] == (
-        "Each game vs every game at the position he played (45+ min), League One this season")
+        "Each game vs every game at the position he played (20+ min), League One this season")
 
 
 def test_no_games_no_block():
@@ -61,7 +61,7 @@ def test_no_games_no_block():
 
 def test_last_five_and_in_form():
     g = _games()
-    # last five counted games (45+): 80.1, 99, 95 and before them 19.9, 80 -> newest last
+    # last five counted games (20+): 80.1, 99, 95 and before them 19.9, 80 -> newest last
     assert gp.last_five(g) == [20, 80, 80, 99, 95]                     # whole numbers, newest last
     assert gp.in_form(gp.last_five(g)) is False                         # 2 Top (99, 95)
     assert gp.in_form([81, 85, 90, 50, 60]) is True                     # 3 Top
@@ -78,7 +78,7 @@ def test_block_carries_the_club_scores_beside_impects():
     assert s["overall"] == {"pct": 78, "level": "Average", "value": 3.8}
     assert s["physical"] == {"pct": None, "level": None, "value": None}
     assert list(out["labels"]) == ["overall", "performance", "physical", "impect", "offensive", "defensive"]
-    assert out["counts"]["overall"]["Average"] == 9                    # 10 games, one under 45 min
+    assert out["counts"]["overall"]["Average"] == 9                    # 10 games, one under 20 min
 
 
 def _club_row():

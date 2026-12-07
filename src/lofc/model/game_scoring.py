@@ -9,9 +9,9 @@ exactly as the season metric is (`impect_map`, `skillcorner_map`), but from one 
   - a ratio uses that game's counts; with nothing to divide by (no aerial duels) it is left
     out of that game's rating, never estimated;
   - a physical metric SkillCorner has no per-game value for (top-5 peak speed) is left out.
-Every game of 45+ minutes at a position, in one league season, is the pool: each metric's
+Every game of 20+ minutes at a position, in one league season, is the pool: each metric's
 percentile within it (mid-rank, as in the season scoring), the club's 1-5 band, its weights,
-Overall = Performance 65 : Physical 35. A game under 45 minutes keeps its values, no rating.
+Overall = Performance 65 : Physical 35. A game under 20 minutes keeps its values, no rating.
 
 DISPLAY ONLY: nothing here feeds the ranking or any season rating (register P11)."""
 from __future__ import annotations
@@ -23,7 +23,7 @@ from lofc.ingest.skillcorner_map import MINUTES_PER_APPEARANCE, PER_APPEARANCE, 
 from lofc.model import club_framework as cf
 from lofc.model import scorecard as sc
 
-MIN_MINUTES = 45
+from lofc.ingest.impect_matches import MIN_MINUTES  # noqa: E402 -- one rule: 20+ min (N38)
 KEY = sc.KEY
 
 
@@ -119,7 +119,7 @@ def physical_game_metrics(row: dict) -> dict | None:
 def score_games(games: pd.DataFrame) -> pd.DataFrame:
     """Rate every game in `games` (rows: competition_id, season_id, position_group, minutes,
     perf {metric: {"v",...}}, phys {...} or None) on the club framework, within each league
-    season + position's pool of 45+ minute games. Returns the frame with performance,
+    season + position's pool of 20+ minute games. Returns the frame with performance,
     physical, overall (1-5), their "better than X%" (share of the OTHER pool games strictly
     lower) and metric_pcts {metric: percentile}."""
     from lofc.ingest.impect_matches import add_percentiles

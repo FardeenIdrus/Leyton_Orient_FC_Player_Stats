@@ -1,19 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Home{% endblock %}
 {% block content %}
-<section class="view on home" id="v-home" data-page="home">
-  <div class="hero">
-    <img class="hero-logo" src="{{ static_url('img/logo.png') }}" alt="Leyton Orient FC crest" width="112" height="112">
-    <div class="hero-txt">
-      <div class="hero-kicker">Leyton Orient FC · Est. 1881</div>
-      <h1>Recruitment</h1>
-      <div class="hero-sub">Welcome back, {{ user.full_name }}.</div>
+<link rel="stylesheet" href="{{ static_url('css/home.css') }}">
+<section class="view on home" id="v-home" data-page="home" data-scout="{{ 1 if scout else 0 }}">
+  <div class="hm-bar">
+    <div class="hm-gap">
+      <div class="hm-seg" id="hm-wk" {% if scout %}hidden{% endif %}><button type="button" data-w="prev" aria-pressed="true">Previous week</button><button type="button" data-w="next" aria-pressed="false">Upcoming week</button></div>
+      <div class="hm-seg" id="hm-rg"><button type="button" data-r="1" aria-pressed="true">1 week</button><button type="button" data-r="2" aria-pressed="false">2 weeks</button></div>
     </div>
+    <button class="btn" type="button" id="hm-pdf">⬇ Print or save as PDF</button>
   </div>
-  <div class="tiles-home">
-    {% for p in links %}
-    <a class="hl" href="{{ p.path }}"><span class="hl-g">{{ p.group }}</span><b>{{ p.title }}</b><span class="hl-d">{{ p.line }}</span><span class="hl-go" aria-hidden="true">→</span></a>
-    {% endfor %}
-  </div>
+  <div id="hm-view"><p class="meta">Loading…</p></div>
 </section>
 {% endblock %}
+{% block scripts %}<script type="module" src="{{ static_url('js/home.js') }}"></script>{% endblock %}

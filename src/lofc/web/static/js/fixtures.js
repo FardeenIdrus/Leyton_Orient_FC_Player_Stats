@@ -41,17 +41,20 @@ const sqName = id => (D.squads[String(id)] || {}).name;
 // his player page, opened from Fixtures (the card's back link returns here)
 const href = p => `/player/${encodeURIComponent(p.id)}/${p.lg}/${D.season}?back=${encodeURIComponent('/fixtures')}`;
 
+// the IMPECT Form row (owner 2026-12-04, N46): the same three rules on Impect's IMPECT score
+const IFORM = {i5: 'f5', i10: 'f10', irise: 'rise'};
 function filt() {
   const g = n => [...document.querySelectorAll(`[data-g="${n}"] input:checked`)].map(i => i.value).filter(Boolean);
-  return {verdict: g('verdict'), form: g('form'), ov: +(g('ov')[0] || 0), age: +(g('age')[0] || 0), pos: g('pos'),
+  return {verdict: g('verdict'), form: g('form'), iform: g('iform'), ov: +(g('ov')[0] || 0), age: +(g('age')[0] || 0), pos: g('pos'),
     watch: g('watch').length > 0, least: +(g('least')[0] || 1)};
 }
-const nOn = F => F.verdict.length + F.form.length + (F.ov ? 1 : 0) + (F.age ? 1 : 0) + F.pos.length + (F.watch ? 1 : 0) + (F.least > 1 ? 1 : 0);
+const nOn = F => F.verdict.length + F.form.length + F.iform.length + (F.ov ? 1 : 0) + (F.age ? 1 : 0) + F.pos.length + (F.watch ? 1 : 0) + (F.least > 1 ? 1 : 0);
 const playerFilterOn = F => view !== 'all' || nOn(F) - (F.least > 1 ? 1 : 0) > 0;
 function playerOk(p, F, v = view) {
   if (!VIEWS.find(x => x[0] === v)[4](p)) return false;
   if (F.verdict.length && !F.verdict.some(x => x === 'disagree' ? p.dis : x === 'none' ? !p.seen : p.rep.some(r => r.v === x))) return false;
   if (F.form.length && !F.form.some(k => k === 'br' ? p.br && p.br.on : k === 'up' ? p.br && p.br.up : p[k])) return false;
+  if (F.iform.length && !F.iform.some(k => p.im && p.im[IFORM[k]])) return false;
   if (F.ov && !(p.ov != null && p.ov >= F.ov)) return false;
   if (F.age && !(p.age != null && p.age < F.age)) return false;
   if (F.pos.length && !F.pos.includes(p.pos)) return false;
@@ -66,8 +69,8 @@ function why(p) {
   const pr = p.rep.find(r => PRI.includes(r.v));
   if (pr) w.push(['pri', pr.d ? `${pr.v} (${sDate(pr.d)})` : pr.v, 'A scout report with this verdict; every report is listed on the right']);
   if (p.dis) w.push(['dis', 'Scouts disagree', 'One report says Sign or Monitor Priority, another Don\'t sign']);
-  if (p.f5) w.push(['form', `Top 20% in ${p.t5} of last 5 games`, 'Top 20% = better than 80% of games at his position in his league (club Overall per game, 45+ min)']);
-  else if (p.f10) w.push(['form', `Top 20% in ${p.t10} of last 10 games`, 'Top 20% = better than 80% of games at his position in his league (club Overall per game, 45+ min)']);
+  if (p.f5) w.push(['form', `Top 20% in ${p.t5} of last 5 games`, 'Top 20% = better than 80% of games at his position in his league (club Overall per game, 20+ min)']);
+  else if (p.f10) w.push(['form', `Top 20% in ${p.t10} of last 10 games`, 'Top 20% = better than 80% of games at his position in his league (club Overall per game, 20+ min)']);
   if (p.rise) w.push(['form', `Rising: ${p.rise_from}% → ${p.rise_to}% (last 5 games vs 5 before)`, `His average "better than %" over his last 5 games (${p.rise_to}%) against the 5 before (${p.rise_from}%): up ${p.rise_by} points`]);
   if (p.br && p.br.on) w.push(['br', `U23, minutes ${p.br.before} → ${p.br.after}`, `Breaking through: under 23, ${p.br.after} minutes in his club's last 5 games against ${p.br.before} in the 5 before`]);
   else if (p.br && p.br.up) w.push(['br', `Minutes up: ${p.br.before} → ${p.br.after}`, `${p.br.after} minutes in his club's last 5 games against ${p.br.before} in the 5 before (any age)`]);
@@ -87,8 +90,12 @@ const isKey = (p, g) => p.pri || !!p.watch || ticked(g, p);
 const seasonOverall = p => p.ov != null ? `${p.ov.toFixed(2)}<div class="note">${ord(p.rk)} of ${p.of} at position</div>`
   : p.ovu != null ? `${p.ovu.toFixed(2)}<div class="note" data-tip="A score for the minutes he has played, against the ranked players at his position. Not ranked.">${p.ovu_min} min, not ranked</div>`
   : '<span class="note">not rated</span>';
-const dots = f => f.length ? `<div class="fx-dots" aria-label="Last 5 games">${f.slice(-5).map(x =>
-  `<span class="fx-dot ${lvl(x)}" data-tip="${x == null ? 'Under 45 min: no rating' : 'Better than ' + x + '% of games at his position'}"></span>`).join('')}</div>` : '<span class="note">no game data</span>';
+const dots = (f, src) => f.length ? `<div class="fx-dots" aria-label="Last 5 games, ${src}">${f.slice(-5).map(x =>
+  `<span class="fx-dot ${lvl(x)}" data-tip="${x == null ? 'Under 20 min: no rating' : `${src}: better than ${x}% of games at his position`}"></span>`).join('')}</div>` : '<span class="note">no game data</span>';
+// owner 2026-12-04 (N46, option B): the club score and Impect's IMPECT score, one line each
+const lastFive = p => (p.f.length || (p.fi || []).length)
+  ? `<div class="fx-l5"><span class="fx-src">Overall</span>${dots(p.f, 'Overall')}</div><div class="fx-l5"><span class="fx-src">IMPECT</span>${dots(p.fi || [], 'IMPECT')}</div>`
+  : '<span class="note">no game data</span>';
 
 function gamesFor(F, v = view) {
   const q = $('fx-q').value.trim().toLowerCase();
@@ -118,7 +125,7 @@ function gamesFor(F, v = view) {
 function filterWords(F) {
   const t = id => { const el = $(id); return el.value ? el.options ? el.options[el.selectedIndex].text : el.value : ''; };
   const lab = g => [...document.querySelectorAll(`[data-g="${g}"] input:checked`)].filter(i => i.value).map(i => i.parentElement.textContent.trim());
-  const w = [view !== 'all' ? VIEWS.find(v => v[0] === view)[1] : '', ...lab('verdict'), ...lab('form'), ...lab('ov').map(x => 'Overall ' + x),
+  const w = [view !== 'all' ? VIEWS.find(v => v[0] === view)[1] : '', ...lab('verdict'), ...lab('form'), ...lab('iform').map(x => 'IMPECT ' + x), ...lab('ov').map(x => 'Overall ' + x),
     ...lab('age'), ...lab('pos'), ...lab('watch'), F.least > 1 ? `at least ${F.least} matching players` : '',
     sel.day.size ? [...sel.day].sort().map(d => dShort(new Date(d + 'T12:00:00Z'))).join(', ') : '', sel.lg.size ? [...sel.lg].join(', ') : '', sel.region.size ? [...sel.region].join(', ') : '', sel.scout.size ? [...sel.scout].map(scoutLabel).join(', ') : '', $('fx-q').value ? `search "${$('fx-q').value}"` : ''];
   return [`${win === 'past' ? 'Past 3 weeks' : `Next ${win} days`}`, ...w.filter(Boolean)].join('; ');
@@ -127,7 +134,7 @@ function filterWords(F) {
 // ---- remembered settings (owner 2026-11-27): every filter lives in the address (shareable) and is
 // remembered in this browser, so leaving Fixtures and coming back (the menu link) keeps them.
 const SEP = '|';
-const MORE = ['verdict', 'form', 'ov', 'age', 'pos', 'watch', 'least'];
+const MORE = ['verdict', 'form', 'iform', 'ov', 'age', 'pos', 'watch', 'least'];
 let pendingPos = new Set();
 function saveState() {
   const ticks = g => [...document.querySelectorAll(`[data-g="${g}"] input:checked`)].map(i => i.value).join(SEP);
@@ -219,16 +226,46 @@ function counts(r) {
   return (chips ? `<div class="fx-chiprow">${chips}</div>` : '')
     + `<div class="fx-reps">${reps ? `${reps} scout report${reps > 1 ? 's' : ''}` : 'No scout reports'}</div>`;
 }
-// The scout for a game: a platform user or any typed name (most scouts have no account,
-// owner 2026-11-27); names used before are suggested as you type.
+// The scout for a game (owner 2026-12-04, N51): a drop-down of the scouts on the scout reports,
+// A-Z; the last option, "Assign a new scout…", opens a box to type a name (most scouts have no
+// account). A name already on a game in this window is listed too, so it can be picked again.
 // A scout login sees only his own games (D3): the server sends no other game's scout.
 const nWatch = g => (g.watch || []).length;
 const watchPill = g => g.scout ? `<span class="fx-pill w">${nWatch(g)} to watch</span>` : '';
 function assignCell(g) {
   const name = g.scout;
-  if (!D.can_assign) return name ? `<span class="fx-pill as">Your game</span>${watchPill(g)}` : '';
-  return `<input class="ctl fx-assign" list="fx-scouts" data-as="${esc(g.key)}" value="${esc(name || '')}" placeholder="Assign a scout"`
-    + ` autocomplete="off" aria-label="Scout for ${esc(club(g.home))} v ${esc(club(g.away))}">${unBtn(g)}${watchPill(g)}`;
+  if (!D.can_assign) return name ? `<span class="fx-pill as">Your game</span>${howPill(g)}${watchPill(g)}` : '';
+  return scoutBox(g) + unBtn(g) + howSeg(g) + watchPill(g);
+}
+// Live or Video (owner 2026-12-04, N47): chosen once a scout is assigned; a new one starts Live
+const HOWS = ['Live', 'Video'];
+const howSeg = g => g.scout ? `<span class="fx-how" role="group" aria-label="Live or Video">${HOWS.map(h =>
+  `<button type="button" data-how="${esc(g.key)}" data-v="${h}" aria-pressed="${g.how === h}">${h}</button>`).join('')}</span>` : '';
+const howPill = g => g.scout && g.how ? `<span class="fx-pill">${esc(g.how)}</span>` : '';
+const NEW_SCOUT = '__new__';
+function scoutNames() {
+  const on = D.games.map(g => g.scout).filter(Boolean);
+  const seen = new Map();
+  for (const n of [...(D.report_scouts || []), ...on]) if (!seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n);
+  return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+}
+function scoutBox(g) {
+  const cur = (g.scout || '').toLowerCase();
+  return `<select class="ctl fx-assign" data-as="${esc(g.key)}" aria-label="Scout for ${esc(club(g.home))} v ${esc(club(g.away))}">`
+    + (g.scout ? '' : '<option value="" selected>Assign a scout</option>')
+    + scoutNames().map(n => `<option value="${esc(n)}"${n.toLowerCase() === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')
+    + `<option value="${NEW_SCOUT}">Assign a new scout…</option></select>`;
+}
+// "Assign a new scout…": the drop-down becomes a name box; Enter saves, Esc or an empty box goes back
+function newScoutBox(sel) {
+  const box = document.createElement('input');
+  Object.assign(box, {className: 'ctl fx-assign', placeholder: "New scout's name", autocomplete: 'off', maxLength: 80});
+  box.dataset.as = sel.dataset.as;
+  box.setAttribute('aria-label', sel.getAttribute('aria-label'));
+  sel.replaceWith(box);
+  box.focus();
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') { box.value = ''; box.blur(); } });
+  box.addEventListener('blur', () => { if (!box.value.trim()) draw(); });
 }
 // owner 2026-12-04 (N42): one click to take the scout off a game
 const unBtn = g => g.scout ? `<button type="button" class="btn small fx-un" data-un="${esc(g.key)}">Unassign</button>` : '';
@@ -284,7 +321,7 @@ function playerRow(p, out = false, next = null, g = null) {
   return `<tr class="${out ? 'out' : ''}${g && ticked(g, p) ? ' on' : ''}">${g ? watchCell(g, p) : ''}<td class="fx-nm"><a href="${href(p)}" class="fx-pl"><b>${esc(p.n)}</b></a>`
     + `<div>${esc(club(p.side || sqName(p.sq)))} · ${esc(p.pos || '—')}${p.age != null ? ' · ' + p.age : ''}</div></td>`
     + `<td>${w.map(([c, t, d]) => `<span class="fx-why ${c}" data-tip="${esc(d)}">${esc(t)}</span>`).join('') || '<span class="note">—</span>'}${out ? '<div class="note">outside your filters</div>' : ''}</td>`
-    + `<td>${dots(p.f)}</td>`
+    + `<td>${lastFive(p)}</td>`
     + `<td>${seasonOverall(p)}</td>`
     + (next ? `<td>${next}</td>` : '') + `<td class="fx-hist">${hist}${sug}</td></tr>`;
 }
@@ -317,7 +354,7 @@ function gameBody(r) {
   return h;
 }
 // Past 3 weeks (owner 2026-11-27, option A): who covered each game, and who stood out in it --
-// players with a Top game (club Overall better than 80% of games at his position, 45+ min).
+// players with a Top game (club Overall better than 80% of games at his position, 20+ min).
 // Owner 2026-12-04: no missed-player label -- a standout with no scout report at all says "Never scouted"
 // (the same as the Never scouted filter). Who reported whom at a game is listed By scout.
 const reportedAt = (p, g) => (g.reports || []).some(r => r.pid != null && String(r.pid) === String(p.id));
@@ -395,7 +432,7 @@ const NOT_LINKED = '<span class="note" data-tip="Report not linked to a player y
 const ovCell = p => p.ov != null ? `<span data-tip="${OV_TIP}: ${ord(p.rk)} of ${p.of} at position">${p.ov.toFixed(2)}</span>`
   : p.ovu != null ? `<span class="note" data-tip="${p.ovu_min} min, not ranked">${p.ovu.toFixed(2)}*</span>`
   : '<span class="note" data-tip="Not rated">—</span>';
-const pctCell = v => v == null ? '<span class="note" data-tip="No score: under 45 min or no game data">—</span>' : `${v}%`;
+const pctCell = v => v == null ? '<span class="note" data-tip="No score: under 20 min or no game data">—</span>' : `${v}%`;
 const playerOf = pid => pid != null && D.players[String(pid)] ? {...D.players[String(pid)], id: pid} : null;
 function scoutPastBody(r, scout) {
   const g = r.g, mine = (g.reports || []).filter(x => x.s === scout);
@@ -405,7 +442,7 @@ function scoutPastBody(r, scout) {
     + mine.map(x => { const p = playerOf(x.pid);
         return `<tr><td class="fx-nm">${p ? `<a href="${href(p)}" class="fx-pl"><b>${esc(p.n)}</b></a><div>${esc(club(sqName(p.sq)))} · ${esc(p.pos || '—')}</div>` : `<b>${esc(x.p || '—')}</b>`}</td>`
           + `<td><b>${esc(x.v || '—')}</b></td><td class="num">${p ? ovCell(p) : NOT_LINKED}</td>`
-          + `<td class="num" data-tip="This game: better than this % of games at his position (45+ min)">${p ? pctCell((g.gp || {})[String(x.pid)]) : NOT_LINKED}</td><td></td></tr>`; }).join('')
+          + `<td class="num" data-tip="This game: better than this % of games at his position (20+ min)">${p ? pctCell((g.gp || {})[String(x.pid)]) : NOT_LINKED}</td><td></td></tr>`; }).join('')
     + '</tbody></table>'
     : `<p class="note">${(g.reports || []).length ? 'No report from him at this game.' : 'No report from this game yet.'}</p>`;
   const rest = r.match.filter(p => !reportedAt(p, g));
@@ -424,14 +461,9 @@ function drawScouts(rows) {
       + `<table class="fx-t fx-bys">${GAME_COLS}<tbody>${rs.map(r => past ? pastRow(r, true, k) : gameRow(r, true)).join('')}</tbody></table>`;
   }).join('');
 }
-function scoutList() {
-  const names = [...new Set([...D.users.map(u => u.name), ...(D.typed_scouts || [])])].sort();
-  $('fx-scouts').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
-}
 function fillSelects() {
   const list = (k, vals) => { $(`fx-${k}-list`).innerHTML = vals.map(v =>
     `<label><input type="checkbox" value="${esc(v)}"${sel[k].has(v) ? ' checked' : ''}>${esc(v)}</label>`).join(''); };
-  scoutList();
   scoutFilterList();
   list('lg', [...new Set(D.games.map(g => g.lg))].filter(v => v !== HAND).sort());
   const nHand = D.games.filter(g => g.manual).length;      // first, only when there is one
@@ -512,8 +544,8 @@ function drawPlan() {
 function planGame(g) {
   const ps = gamePlayers(g), edit = D.can_assign && planEdit.has(g.key), t = when(g.at);
   const who = D.can_assign
-    ? `<input class="ctl fx-assign" list="fx-scouts" data-as="${esc(g.key)}" value="${esc(g.scout || '')}" placeholder="Assign a scout" autocomplete="off" aria-label="Scout for ${esc(club(g.home))} v ${esc(club(g.away))}">`
-    : '<span class="fx-pill as">Your game</span>';
+    ? scoutBox(g)
+    : `<span class="fx-pill as">Your game</span>${howPill(g)}`;
   const btn = D.can_assign ? `<button type="button" class="btn small${edit ? ' primary' : ''}" data-pe="${esc(g.key)}">${edit ? 'Done' : 'Edit players'}</button>` : '';
   let body;
   if (edit) {
@@ -529,7 +561,7 @@ function planGame(g) {
   }
   return `<div class="fx-plan-g"><div class="fx-plan-h"><div class="fx-time">${hhmm(t)}</div>`
     + `<div class="fx-plan-m"><div class="fx-match"><b>${esc(club(g.home))}</b> v <b>${esc(club(g.away))}</b> ${handPill(g)}</div><div class="fx-where">${where(g)}</div></div>`
-    + `<div class="fx-plan-r">${who}${D.can_assign ? unBtn(g) : ''}${watchPill(g)}${btn}</div></div><div class="fx-plan-b">${body}</div></div>`;
+    + `<div class="fx-plan-r">${who}${D.can_assign ? unBtn(g) + howSeg(g) : ''}${watchPill(g)}${btn}</div></div><div class="fx-plan-b">${body}</div></div>`;
 }
 
 // ---- wiring ----
@@ -558,6 +590,14 @@ $('fx-list').addEventListener('click', async e => {
     catch { yes.disabled = false; say('Not saved. Try again.', 'bad'); return; }
     rmAsk.delete(id); say(`Removed: ${g ? gameName(g) : 'the game'}`); await reload(); return;
   }
+  const hw = e.target.closest('[data-how]');
+  if (hw) {
+    const g = D.games.find(x => x.key === hw.dataset.how), how = hw.dataset.v;
+    if (!g || g.how === how) return;
+    try { await write('/api/fixtures/how', {json: {key: g.key, how}}); } catch { say('Not saved. Try again.', 'bad'); return; }
+    g.how = how; draw(); say(`Saved: ${gameName(g)}, ${how}`);
+    return;
+  }
   const un = e.target.closest('[data-un]');
   if (un) { await assign(un.dataset.un, ''); return; }
   if (D.can_assign && e.target.closest('td.fx-wc[data-tip]')) { say(NEED_SCOUT, 'info'); return; }
@@ -583,6 +623,8 @@ $('fx-list').addEventListener('change', async e => {
     return;
   }
   const s = e.target.closest('[data-as]'); if (!s) return;
+  if (s.value === NEW_SCOUT) { newScoutBox(s); return; }
+  if (!s.value.trim()) return;                                    // Unassign is its own button
   await assign(s.dataset.as, s.value.trim(), s);
 });
 // assign (or, with no name, unassign) a scout. Two saves: the name, then -- for a new scout -- the
@@ -592,9 +634,9 @@ async function assign(key, name, box = null) {
   const g = D.games.find(x => x.key === key);
   try { await write('/api/fixtures/assign', {json: {key, name}}); }
   catch { if (box) box.value = g.scout || ''; say('Not saved. Try again.', 'bad'); return; }
+  g.how = name ? (g.how || 'Live') : null;
   g.scout = name || null;
   g.assigned = (D.users.find(u => u.name.toLowerCase() === name.toLowerCase()) || {}).id ?? null;
-  if (name && !D.typed_scouts.includes(name) && !D.users.some(u => u.name === name)) { D.typed_scouts.push(name); scoutList(); }
   let msg = name ? `Saved: ${name} assigned to ${gameName(g)}` : `Saved: ${gameName(g)} unassigned`, bad = false;
   if (!name) g.watch = [];                                          // unassigned: his list goes too
   else if (!nWatch(g)) {                                            // D2: scout priorities pre-ticked

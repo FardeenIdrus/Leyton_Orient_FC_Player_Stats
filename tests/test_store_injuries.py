@@ -48,3 +48,14 @@ def test_load_for_player_returns_an_empty_frame_with_columns_for_no_injuries(eng
     assert frame.empty
     for column in ("season_label", "injury_category", "games_missed", "source"):
         assert column in frame.columns
+
+
+
+def test_last_scrape_is_the_newest_transfermarkt_date(engine):
+    """N53: manual rows never count; no dated row means no date."""
+    from sqlalchemy import text
+    assert store_injuries.last_scrape(engine) is None
+    with engine.begin() as c:
+        c.execute(text("UPDATE player_injuries SET scraped_on = '2026-08-24' WHERE source = 'transfermarkt'"))
+        c.execute(text("UPDATE player_injuries SET scraped_on = '2026-12-01' WHERE source = 'manual'"))
+    assert store_injuries.last_scrape(engine) == dt.date(2026, 8, 24)

@@ -33,7 +33,7 @@ EMPTY_TEXT = "No scout reports have been synced yet."
 # The Streamlit captions in one line each (text rule): same facts.
 NOT_LINKED = "Not in our data: no rating or peer comparison exists for him."
 NO_RATED_SEASON = "In our data, but no rated season yet: no card to open."
-COLUMNS = ["Watched", "Player", "Fixture", "Club", "Position", "Scout", "Seen", "Grade",
+COLUMNS = ["Submitted", "Match date", "Player", "Fixture", "Club", "Position", "Squad role", "Scout", "Seen", "Grade",
            "Verdict", "Rating", "This season", "Data vs scout"]
 
 
@@ -85,6 +85,7 @@ def build_bundle(raw: pd.DataFrame, prev: int, live_id, names: dict,
         return None
     rating = season_name_for(prev)
     live = sp.live_label(prev, rating, live_id)
+    raw = sp.newest_submitted_first(raw)
     frame = sp.prepare(raw, rating, live, names, thin=sp.thin_lines(raw, scorecards, prev, names))
     c = sp.counts(frame)
     return {"frame": frame, "names": names, "counts": c, "tabs": sp.tab_labels(c),

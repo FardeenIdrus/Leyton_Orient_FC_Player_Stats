@@ -22,6 +22,8 @@ import unicodedata
 
 import pandas as pd
 
+from lofc.ingest.impect_matches import MIN_MINUTES  # noqa: E402 -- one rule: 20+ min (N38)
+
 TOP, LOW = 80, 20
 PRIORITY = ("Sign", "Monitor Priority")
 NOT_SEEN_OVERALL = 3.5
@@ -39,7 +41,7 @@ def _rated(pcts) -> list:
 
 
 def form_flags(pcts) -> dict:
-    """His rated games' "better than %" (oldest first; None = under 45 minutes, skipped)."""
+    """His rated games' "better than %" (oldest first; None = under MIN_MINUTES, skipped)."""
     f = _rated(pcts)
     l5, l10 = f[-5:], f[-10:]
     t5 = sum(1 for p in l5 if p > TOP)
@@ -171,7 +173,7 @@ def players(F: dict, today) -> tuple[dict, dict]:
     through, season Overall and his rank at the position in his league.
 
     F: matches (the season's fixtures), rows (his game rows: player_id, match_id, squad_id,
-    competition_id, minutes, position_group), club (club Overall per game: player_id,
+    competition_id, minutes, position_group, impect_pct), club (club Overall per game: player_id,
     match_id, minutes, overall_pct), squadmin (impect_squad_minutes), people, cards."""
     m = F["matches"].set_index("match_id")
     when = m["scheduled_at"]
@@ -207,9 +209,14 @@ def players(F: dict, today) -> tuple[dict, dict]:
     club = F["club"].dropna(subset=["player_id"]).copy()
     club["player_id"] = club["player_id"].astype(int)
     club["at"] = club["match_id"].map(when)
-    form = {pid: [None if (pd.isna(mi) or mi < 45 or pd.isna(p)) else int(round(p))
+    form = {pid: [None if (pd.isna(mi) or mi < MIN_MINUTES or pd.isna(p)) else int(round(p))
                   for mi, p in zip(g["minutes"], g["overall_pct"])]
             for pid, g in club.sort_values("at").groupby("player_id")}
+    # Impect's own per-game IMPECT "better than %" (owner 2026-12-04, N46), same minutes rule
+    ipct = rows["impect_pct"] if "impect_pct" in rows else pd.Series(float("nan"), index=rows.index)
+    iform = {pid: [None if (pd.isna(mi) or mi < MIN_MINUTES or pd.isna(p)) else int(round(p))
+                   for mi, p in zip(g["minutes"], ipct.loc[g.index])]
+             for pid, g in rows.sort_values("at").groupby("player_id")}
     mins = {(int(p), int(mt)): float(mi or 0) for p, mt, mi in zip(rows["player_id"], rows["match_id"], rows["minutes"])}
     played = F["matches"][F["matches"]["available"].fillna(False).astype(bool)].sort_values("scheduled_at")
     club_games: dict = {}
@@ -229,6 +236,7 @@ def players(F: dict, today) -> tuple[dict, dict]:
         cm = [mins.get((pid, g), 0.0) for g in club_games.get((sq, comp), [])]
         out[pid] = {"n": people["player_name"].get(pid) if pid in people.index else None, "sq": sq, "lg": comp,
                     "pos": pos, "age": age, "f": f, **form_flags(f), "br": breaking_through(age, cm),
+                    "fi": iform.get(pid, [])[-10:], "im": form_flags(iform.get(pid, [])[-10:]),
                     "ov": None if c is None else round(float(c["objective_composite"]), 2),
                     "rk": None if c is None else int(c["rk"]), "of": None if c is None else int(c["of"])}
     return out, squads
@@ -297,21 +305,21 @@ def reports_at(reports, at, home: str, away: str) -> list:
 
 def game_scores(club: pd.DataFrame) -> dict:
     """(match, player) -> his club Overall per game as "better than %" at his position, for
-    games of 45+ minutes (owner 2026-12-04: how a reported player did in the game the scout saw)."""
+    games of 20+ minutes (owner 2026-12-04: how a reported player did in the game the scout saw)."""
     if club is None or club.empty:
         return {}
     c = club.dropna(subset=["player_id", "overall_pct"])
-    c = c[pd.to_numeric(c["minutes"], errors="coerce").fillna(0) >= 45]
+    c = c[pd.to_numeric(c["minutes"], errors="coerce").fillna(0) >= MIN_MINUTES]
     return {(int(m), int(p)): int(round(v)) for m, p, v in zip(c["match_id"], c["player_id"], c["overall_pct"])}
 
 
 def standouts(club: pd.DataFrame) -> dict:
     """Past games (owner 2026-11-27): match -> the players who had a Top game in it (club
-    Overall per game better than 80% of games at his position, 45+ minutes), best first."""
+    Overall per game better than 80% of games at his position, 20+ minutes), best first."""
     if club is None or club.empty:
         return {}
     c = club.dropna(subset=["player_id", "overall_pct"])
-    c = c[(pd.to_numeric(c["minutes"], errors="coerce").fillna(0) >= 45) & (c["overall_pct"] > TOP)]
+    c = c[(pd.to_numeric(c["minutes"], errors="coerce").fillna(0) >= MIN_MINUTES) & (c["overall_pct"] > TOP)]
     out: dict = {}
     for mid, g in c.sort_values("overall_pct", ascending=False).groupby("match_id", sort=False):
         out[int(mid)] = [{"pid": int(p), "pct": int(round(v))} for p, v in zip(g["player_id"], g["overall_pct"])]

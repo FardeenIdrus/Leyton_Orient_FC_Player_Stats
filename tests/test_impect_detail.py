@@ -172,3 +172,17 @@ def test_same_position_at_two_clubs_gives_one_minutes_weighted_row():
     row = out.set_index("metric").loc["score_pos.offensive.RIGHT_WINGER"]
     assert row["value_p90"] == pytest.approx((0.60 * 600 + 0.30 * 300) / 900)
     assert out.set_index("metric").loc["score_pos.minutes.RIGHT_WINGER", "value_p90"] == 900
+
+
+def test_per_position_impect_is_kept_too():
+    """Owner 2026-12-07 (N56 by position): IMPECT per position is stored beside Offensive and
+    Defensive -- it is already in Impect's score file, so no extra API call."""
+    scores = pd.DataFrame({
+        "playerId": [7, 7], "position": ["CENTER_FORWARD", "RIGHT_WINGER"],
+        "playDuration": [992 * 60, 18 * 60],
+        "IMPECT_SCORE_PACKING": [0.83, 0.14],
+        "OFFENSIVE_IMPECT_SCORE_PACKING": [0.73, -0.06],
+        "DEFENSIVE_IMPECT_SCORE_PACKING": [0.10, 0.20]})
+    out = d.translate_scores(scores).set_index(["playerId", "metric"])
+    assert out.loc[(7, "score_pos.impect.CENTER_FORWARD"), "value_p90"] == pytest.approx(0.83)
+    assert out.loc[(7, "score_pos.impect.RIGHT_WINGER"), "value_p90"] == pytest.approx(0.14)

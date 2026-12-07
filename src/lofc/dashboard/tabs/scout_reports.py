@@ -54,7 +54,7 @@ WEAK = 3.0
 # register P14, where a failed job served week-old numbers looking entirely normal.
 STALE_AFTER = dt.timedelta(hours=6)
 
-DISPLAY_COLUMNS = ["Watched", "Player", "Club", "Fixture", "Position", "Scout", "Seen",
+DISPLAY_COLUMNS = ["Submitted", "Match date", "Player", "Club", "Fixture", "Position", "Squad role", "Scout", "Seen",
                    "Grade", "Verdict", "Rating", "This season", MODEL_VIEW]
 
 
@@ -557,7 +557,7 @@ def reports_query(rating_season_id: int, live_season_id: int) -> pd.DataFrame:
             ORDER BY c.player_id, m.minutes DESC NULLS LAST
         )
         SELECT r.submission_id, r.scout, r.observation, r.player_name, r.club_name,
-               r.foot, r.home_team, r.away_team, r.fixture_date, r.comments,
+               r.foot, r.home_team, r.away_team, r.fixture_date, r.submitted_at, r.comments,
                r.positions_played, r.recommended_positions, r.grade, r.squad_role,
                r.verdict, r.player_id, r.linkable, r.missing_since,
                r.name_from_report,
@@ -586,7 +586,7 @@ def reports_query(rating_season_id: int, live_season_id: int) -> pd.DataFrame:
                            WHERE m.player_id = r.player_id AND m.season_id = %(prev)s
                            ORDER BY minutes DESC NULLS LAST LIMIT 1) prev ON true
         WHERE r.missing_since IS NULL
-        ORDER BY r.fixture_date DESC NULLS LAST, r.player_name
+        ORDER BY r.submitted_at DESC NULLS LAST, r.fixture_date DESC NULLS LAST, r.player_name
         """,
         get_engine(), params={"prev": rating_season_id, "live": live_season_id,
                               "floor": MIN_PEERS_FOR_RANKING})
@@ -659,7 +659,10 @@ def _table(frame: pd.DataFrame, names: dict) -> pd.DataFrame:
     and delivered a timestamp.
     """
     out = pd.DataFrame(index=frame.index)
-    out["Watched"] = pd.to_datetime(frame["fixture_date"], errors="coerce").dt.date
+    # Joe, 2026-12-04: when the report came in, then the game it is about (was "Watched")
+    sub = frame["submitted_at"] if "submitted_at" in frame.columns else pd.Series(pd.NaT, index=frame.index)
+    out["Submitted"] = pd.to_datetime(sub, errors="coerce").dt.date
+    out["Match date"] = pd.to_datetime(frame["fixture_date"], errors="coerce").dt.date
     # A name read out of the report text is marked, because it is evidence of who was
     # watched rather than a confirmed identity -- the scout could not find him in the
     # form's dropdown and typed the name into his report instead.
@@ -673,6 +676,7 @@ def _table(frame: pd.DataFrame, names: dict) -> pd.DataFrame:
     out["Club"] = frame["club_name"]
     out["Position"] = frame["positions_played"].map(
         lambda v: ", ".join(v) if isinstance(v, list) and v else "")
+    out["Squad role"] = frame["squad_role"] if "squad_role" in frame.columns else None
     out["Scout"] = frame["scout"]
     out["Seen"] = frame["observation"]
     out["Grade"] = frame["grade"]
@@ -689,8 +693,9 @@ def report_display(table: pd.DataFrame) -> pd.DataFrame:
     (see formatting.py). Ratings "x.xx" and the ISO date sort the same as text as they do
     as numbers. Row order unchanged, so a click still indexes the original `view`."""
     out = table.copy()
-    out["Watched"] = pd.to_datetime(out["Watched"], errors="coerce")
-    return dash_blanks(out, {"Watched": "%Y-%m-%d", "Rating": "{:.2f}",
+    for c in ("Submitted", "Match date"):
+        out[c] = pd.to_datetime(out[c], errors="coerce")
+    return dash_blanks(out, {"Submitted": "%Y-%m-%d", "Match date": "%Y-%m-%d", "Rating": "{:.2f}",
                              "This season": "{:.2f}"})
 
 

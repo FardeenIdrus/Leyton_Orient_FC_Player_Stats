@@ -127,15 +127,8 @@
       </div>
       {% endif %}
 
-      {% if d.flags %}
-      {# One compact line per flag, no heading and no list: in a 58mm column a heading plus
-         a bulleted list wrapped to five lines and pushed the whole decision band 15mm past
-         its budget, which printed the report as two pages. The reassurance that a flag
-         never excludes a player is stated once, in the footer. #}
-      <div class="flags">
-        {% for flag in d.flags if not (not_rated and flag.startswith(("Composite ", "Performance ", "Physical "))) %}<div class="flag">⚠ {{ flag }}</div>{% endfor %}
-      </div>
-      {% endif %}
+      {# Owner 2026-12-04 (N50): the advisory flags are shown on the Report page while the
+         report is made and on the player card, never in the downloaded document. #}
     </div>
 
   </section>
@@ -207,7 +200,7 @@
   </section>
 
   <footer class="footer">
-    <span>{{ d.comparison_text }} · flags are advisory and never exclude a player<br/>
+    <span>{{ d.comparison_text }}<br/>
         {% if style %}Playing style: fit = average percentile of the style’s signals vs the same position, league and season; Strong ≥ 70, Leans ≥ 50.{% endif %}
         {% if d.position_shares and d.position_shares[0][2] < 0.5 %}
         Scored as {{ d.position }}, his largest position, though under half his minutes.

@@ -467,3 +467,16 @@ def test_the_default_season_is_the_current_one(monkeypatch, tmp_path):
                         lambda slug, code, season: seen.append(season) or [("C", "url")])
     tm.main(["--force"])
     assert seen == [current_tm_season()]
+
+
+def test_leagues_cover_uk_and_ireland():
+    """Owner 2026-12-07: the scrape covers the UK and Ireland -- the seven English / Scottish
+    competitions plus both Irish top flights. Codes and ids verified on the live site (IR1 and
+    NIR1 club pages, season 2026 carries the Contract column)."""
+    from lofc.leagues import league_names
+    assert tm.LEAGUES["IR1"] == ("league-of-ireland-premier-division", 10189)
+    assert tm.LEAGUES["NIR1"] == ("nifl-premiership", 10305)
+    assert set(tm.LEAGUES) == {"GB2", "GB3", "GB4", "CNAT", "SC1", "SC2", "GB21", "IR1", "NIR1"}
+    names = league_names()
+    for code, (_slug, cid) in tm.LEAGUES.items():
+        assert cid in names, f"{code}: competition {cid} is not a configured league"

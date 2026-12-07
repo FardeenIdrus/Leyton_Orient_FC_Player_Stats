@@ -19,7 +19,7 @@ def _client(role="scout"):
 
 def _raw():
     cols = ["submission_id", "scout", "observation", "player_name", "club_name", "foot",
-            "home_team", "away_team", "fixture_date", "comments", "positions_played",
+            "home_team", "away_team", "fixture_date", "submitted_at", "comments", "positions_played",
             "recommended_positions", "grade", "squad_role", "verdict", "player_id", "linkable",
             "missing_since", "name_from_report", "composite", "composite_live", "rated_in",
             "birth_date", "league_id", "in_rating_season", "in_live_season"]
@@ -28,16 +28,18 @@ def _raw():
              club_name="Gills", verdict="Sign", player_id=1, composite=2.5, rated_in=4,
              league_id=4, in_rating_season=True, in_live_season=True, positions_played=["CM"],
              fixture_date=pd.Timestamp("2026-10-01"), home_team="Gills", away_team="Orient",
-             comments="<script>alert(1)</script>\nSecond line", grade="B"),
+             comments="<script>alert(1)</script>\nSecond line", grade="B",
+             submitted_at=pd.Timestamp("2026-11-03"), squad_role="Core (>70% of Minutes)"),
         dict(submission_id="s2", scout="Bob", observation="Video", player_name="Bo Two",
              club_name="Mill", verdict="Don't sign", player_id=2, composite=3.07, rated_in=903,
              league_id=903, in_rating_season=True, in_live_season=False,
-             positions_played=["RB"], name_from_report=True),
+             positions_played=["RB"], name_from_report=True,
+             fixture_date=pd.Timestamp("2026-10-20"), submitted_at=pd.Timestamp("2026-11-02")),
         dict(submission_id="s3", scout="Ann", observation="Live", player_name="Cy Three",
              club_name="X", verdict="Monitor", player_id=None),
         dict(submission_id="s4", scout="Ann", observation="Live", player_name="Di Four",
              club_name="Y", verdict="Sign", player_id=4, composite=None, rated_in=None,
-             league_id=4, in_rating_season=True),
+             league_id=4, in_rating_season=True, submitted_at=pd.Timestamp("2026-10-05")),
     ]
     base = dict.fromkeys(cols)
     return pd.DataFrame([{**base, **r} for r in rows], columns=cols)
@@ -102,10 +104,11 @@ def test_all_tab_rows_columns_and_counts(fake):
                          {"key": "clubs", "label": "By club"}]
     assert d["caption"] == "4 of 4 reports · 4 players · 2 scouts · 3 matched to our data"
     heads = [c["label"] for c in d["columns"]]
-    assert heads == ["Watched", "Player", "Fixture", "Club", "Position", "Scout", "Seen",
-                     "Grade", "Verdict", "Rating (2025/26)", "Rating (2026/27)", "Data vs scout"]
+    assert heads == ["Submitted", "Match date", "Player", "Fixture", "Club", "Position", "Squad role",
+                     "Scout", "Seen", "Grade", "Verdict", "Rating (2025/26)", "Rating (2026/27)", "Data vs scout"]
     first = d["rows"][0]
-    assert first["id"] == "s1" and first["cells"]["Watched"] == "2026-10-01"
+    assert first["id"] == "s1" and first["cells"]["Match date"] == "2026-10-01"
+    assert first["cells"]["Submitted"] == "2026-11-03" and first["cells"]["Squad role"] == "Core (>70% of Minutes)"
     assert first["cells"]["Rating"] == "2.50" and first["href"] == "/player/1/4/318"
     assert d["rows"][1]["cells"]["Player"] == "Bo Two †"
 
@@ -255,3 +258,14 @@ def test_list_fills_the_screen_and_shrinks_when_a_report_opens():
     assert js.count("fitList(") >= 4 and "addEventListener('resize'" in js
     css = (root / "css/scout_reports.css").read_text()
     assert "max-height:min(680px" not in css
+
+
+def test_newest_submitted_first_so_late_reports_are_not_buried(fake):
+    """Joe, 2026-12-04: a catch-up report on an old game must show at the top. Rows run by the
+    date the report was SUBMITTED, newest first; a report with no submitted date goes last."""
+    d = _client().get("/api/scout-reports").json()
+    assert [r["id"] for r in d["rows"]] == ["s1", "s2", "s4", "s3"]
+    assert d["rows"][-1]["cells"]["Submitted"] == "—"
+    tips = {c["label"]: c.get("help") for c in d["columns"]}
+    assert tips["Submitted"] == "The day the scout submitted the report"
+    assert tips["Match date"] == "The day of the game he watched"

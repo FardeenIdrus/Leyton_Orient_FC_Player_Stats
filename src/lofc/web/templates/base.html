@@ -7,6 +7,8 @@
 <title>{% block title %}{{ page.title }}{% endblock %} · LOFC Recruitment</title>
 <style>html{background:#F1F2F4}body{margin:0;background:#F1F2F4}</style>
 <link rel="icon" type="image/png" href="{{ static_url('img/logo.png') }}">
+<script src="{{ static_url('js/navpref.js') }}"></script>
+<link rel="stylesheet" href="{{ static_url('css/fonts.css') }}">
 <link rel="stylesheet" href="{{ static_url('css/app.css') }}">
 <link rel="modulepreload" href="{{ static_url('js/common.js') }}">
 </head>
@@ -14,7 +16,9 @@
 <div class="app">
 <nav>
   <a class="brand" href="/" aria-label="Home"><img class="logo" src="{{ static_url('img/logo.png') }}" alt="" width="40" height="40"><div><b>Recruitment</b><span>Leyton Orient FC</span></div></a>
+  <button class="nav-hide" id="nav-hide" type="button" title="Hide the menu">Hide</button>
   <div class="navgroups">
+  <a href="/" class="home-link{% if active == 'home' %} on{% endif %}"{% if active == 'home' %} aria-current="page"{% endif %}>Home</a>
   {% for group, items in nav %}
   <div class="ngroup"><div class="group">{{ group }}</div>
   {% for p in items %}<a href="{{ p.path }}"{% if p.key == active %} class="on" aria-current="page"{% endif %}>{{ p.title }}</a>{% endfor %}
@@ -24,7 +28,7 @@
   <div class="user"><b>{{ user.full_name }}</b>{{ role_label }}<a href="/login" id="signout">Sign out</a></div>
 </nav>
 <main>
-  <div class="infobar" id="infobar"><span>{% for item in info_items %}{% if not loop.first %} · {% endif %}{{ item|safe }}{% endfor %}</span></div>
+  <div class="infobar" id="infobar"><button class="nav-menu" id="nav-menu" type="button" title="Show the menu">☰ Menu</button><span>{% for item in info_items %}{% if not loop.first %} · {% endif %}{{ item|safe }}{% endfor %}</span></div>
   <div class="page">
   {% block content %}{% endblock %}
   </div>

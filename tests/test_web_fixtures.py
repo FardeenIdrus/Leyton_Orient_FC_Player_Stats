@@ -52,10 +52,10 @@ def test_a_scout_cannot_assign_or_link_the_head_of_recruitment_can(db):
     assert _client("scout").post("/api/fixtures/link", json={"submission_id": "s", "player_id": 1}, headers=H).status_code == 403
     c = _client("head_of_recruitment")
     assert c.post("/api/fixtures/assign", json={"key": "m:1", "user_id": 4}, headers=H).json() == {"ok": True}
-    assert st.assignments(db) == {"m:1": {"user_id": 4, "name": None}}
+    assert st.assignments(db) == {"m:1": {"user_id": 4, "name": None, "how": "Live"}}
     # a scout with no account: any name (owner 2026-11-27)
     assert c.post("/api/fixtures/assign", json={"key": "m:2", "name": "John Smith"}, headers=H).json() == {"ok": True}
-    assert st.assignments(db)["m:2"] == {"user_id": None, "name": "John Smith"}
+    assert st.assignments(db)["m:2"] == {"user_id": None, "name": "John Smith", "how": "Live"}
     assert c.post("/api/fixtures/assign", json={"key": "m:1", "user_id": None}, headers=H).json() == {"ok": True}
     assert list(st.assignments(db)) == ["m:2"]
     assert c.post("/api/fixtures/assign", json={"key": "bad", "user_id": 4}, headers=H).status_code == 400
@@ -170,13 +170,24 @@ def test_leagues_and_regions_take_several_ticks():
     assert "sel.lg.has(x.g.lg)" in js and "sel.region.has(" in js
 
 
-def test_the_scout_box_takes_any_typed_name():
+def test_the_scout_list_is_the_scouts_in_the_scout_reports():
+    """Owner 2026-12-04 (N51): the scouts to assign are the names on the scout reports, A-Z."""
+    reps = pd.DataFrame({"scout": ["Joe Austin", "gary finley", "Joe Austin", None, " ", "Cory Hall ", "Steve Foster"]})
+    assert api.report_scouts(reps) == ["Cory Hall", "gary finley", "Joe Austin", "Steve Foster"]
+    assert api.report_scouts(pd.DataFrame({"scout": []})) == []
+
+
+def test_the_scout_box_is_a_drop_down_with_assign_a_new_scout():
+    """Owner 2026-12-04 (N51): a drop-down of the report scouts; the last option, "Assign a new
+    scout…", opens a box to type a name (saved on Enter)."""
     from pathlib import Path
     import lofc.web
     root = Path(lofc.web.__file__).parent
     js = (root / "static" / "js" / "fixtures.js").read_text()
-    assert 'list="fx-scouts"' in js and 'placeholder="Assign a scout"' in js and "json: {key, name}" in js
-    assert 'id="fx-scouts"' in (root / "templates" / "fixtures.html").read_text()
+    assert '<select class="ctl fx-assign"' in js and 'list="fx-scouts"' not in js
+    assert "Assign a new scout…" in js and "Assign a scout" in js and "json: {key, name}" in js
+    assert "D.report_scouts" in js
+    assert 'id="fx-scouts"' not in (root / "templates" / "fixtures.html").read_text()
 
 
 def test_labels_say_why_never_scouted_possible_report_and_minutes():
@@ -268,11 +279,28 @@ def test_visible_to_a_scout_only_his_own_games():
 def test_one_file_per_scout_holds_only_his_games_and_watched_players():
     from io import BytesIO
     from openpyxl import load_workbook
-    wb = load_workbook(BytesIO(api.plan_workbook(_plan_data(), ["Ann Scout"])))
+    wb = load_workbook(BytesIO(api.plan_workbook(_plan_data(), ["Ann Scout"], for_scout=True)))
     assert wb.sheetnames == ["Ann Scout"]
     rows = [r for r in wb["Ann Scout"].values]
-    assert rows[0][0] == "Player" and "Leyton Orient v Bolton" in rows[1][0]
-    assert rows[2][0] == "Form Man" and len([r for r in rows if r[0] and " v " in str(r[0])]) == 1   # not J. Smith's game
+    assert "Leyton Orient v Bolton" in rows[1][0]
+    assert rows[2][2] == "Form Man" and len([r for r in rows if r[0] and " v " in str(r[0])]) == 1   # not J. Smith's game
+
+
+def test_the_file_for_a_scout_is_scout_club_player_position_age_overall():
+    """Joe 2026-12-04 (N45): the file sent to a scout -- no reasons, form or past reports."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    rows = list(load_workbook(BytesIO(api.plan_workbook(_plan_data(), ["Ann Scout"], for_scout=True)))["Ann Scout"].values)
+    assert list(rows[0]) == ["Scout", "Club", "Player", "Position", "Age", "Season Overall"]
+    assert rows[2][0] == "Ann Scout" and rows[2][2] == "Form Man" and len(rows[2]) == 6
+
+
+def test_the_all_scouts_file_drops_why_watch_only():
+    """Owner 2026-12-04 (N45): Last 5 games and Previous reports stay."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    rows = list(load_workbook(BytesIO(api.plan_workbook(_plan_data(), ["Ann Scout", "J. Smith"])))["Ann Scout"].values)
+    assert list(rows[0]) == ["Player", "Club", "Position", "Age", "Last 5 games", "Season Overall", "Previous reports"]
 
 
 def test_the_overview_has_a_sheet_per_scout():
@@ -412,3 +440,42 @@ def test_hand_added_games_carry_a_pill_and_one_leagues_option_lists_them_all():
     assert "(sel.lg.has(HAND) && x.g.manual)" in js
     assert "${HAND} <span class=\"note\">(${nHand})</span>" in js
     assert ".fx-pill.hand" in (root / "static" / "css" / "fixtures.css").read_text()
+
+
+def test_impect_form_is_shown_and_filtered_beside_the_club_form():
+    """Owner 2026-12-04 (N46, option B): Last 5 games shows both sources, one labelled line each;
+    a second Form row filters on Impect's IMPECT score with the same three rules."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    js = (root / "static" / "js" / "fixtures.js").read_text()
+    html = (root / "templates" / "fixtures.html").read_text()
+    assert '<span class="fx-src">Overall</span>' in js and '<span class="fx-src">IMPECT</span>' in js and "dots(p.fi" in js
+    assert 'data-g="iform"' in html and "Form (IMPECT per game)" in html
+    for v in ("i5", "i10", "irise"):
+        assert f'value="{v}"' in html
+    assert "'iform'" in js and "p.im" in js
+
+
+def test_live_or_video_is_chosen_per_assigned_game(db):
+    """Owner 2026-12-04 (Home, N47): Live or Video is chosen when a scout is assigned. A new
+    assignment starts Live; changing the scout keeps it; unassigning clears it."""
+    c = _client("head_of_recruitment")
+    c.post("/api/fixtures/assign", json={"key": "m:1", "name": "Joe Austin"}, headers=H)
+    assert st.assignments(db)["m:1"]["how"] == "Live"
+    assert c.post("/api/fixtures/how", json={"key": "m:1", "how": "Video"}, headers=H).json() == {"ok": True}
+    c.post("/api/fixtures/assign", json={"key": "m:1", "name": "Cory Hall"}, headers=H)
+    assert st.assignments(db)["m:1"] == {"user_id": None, "name": "Cory Hall", "how": "Video"}
+    assert c.post("/api/fixtures/how", json={"key": "m:1", "how": "Radio"}, headers=H).status_code == 400
+    assert c.post("/api/fixtures/how", json={"key": "m:9", "how": "Live"}, headers=H).status_code == 400   # not assigned
+    assert _client("scout").post("/api/fixtures/how", json={"key": "m:1", "how": "Live"}, headers=H).status_code == 403
+    c.post("/api/fixtures/assign", json={"key": "m:1", "name": ""}, headers=H)
+    c.post("/api/fixtures/assign", json={"key": "m:1", "name": "Cory Hall"}, headers=H)
+    assert st.assignments(db)["m:1"]["how"] == "Live"
+
+
+def test_the_page_offers_live_or_video_once_a_scout_is_assigned():
+    from pathlib import Path
+    import lofc.web
+    js = (Path(lofc.web.__file__).parent / "static" / "js" / "fixtures.js").read_text()
+    assert "/api/fixtures/how" in js and "data-how" in js and "'Live'" in js and "'Video'" in js

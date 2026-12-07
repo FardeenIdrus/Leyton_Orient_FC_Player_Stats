@@ -53,6 +53,12 @@ LEAGUES = {
     "SC1": ("scottish-premiership", 901),
     "SC2": ("scottish-championship", 902),
     "GB21": ("premier-league-2", 903),
+    # Added 2026-12-07 (owner: cover the UK and Ireland). Verified on live club pages: the
+    # current Transfermarkt season (2026) carries Contract, Height and Foot; 2025 has ended
+    # and shows "Current club" instead. IR1 is a calendar-year league, and season 2026 is
+    # our 319 -- the same id the loans scrape stamps.
+    "IR1": ("league-of-ireland-premier-division", 10189),
+    "NIR1": ("nifl-premiership", 10305),
 }
 # Squad-page columns we must find by name. Transfermarkt drops `Contract` (and adds
 # `Current club`) once a season has ended, so its absence means we are on the wrong

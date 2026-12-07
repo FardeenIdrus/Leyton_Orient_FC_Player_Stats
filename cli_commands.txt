@@ -566,7 +566,15 @@ docker compose exec -T app python -m lofc.model.club_crosswalk
 # The dry run prints kpis_to_pull too.
 docker compose exec -T app python -m lofc.ingest.impect_matches --dry-run
 docker compose exec -T app python -m lofc.ingest.impect_matches
+# --rescore (2026-12-04, N38): re-rate every stored league season from the database (percentiles + club
+# per-game scores) with NO Impect call -- run once after the per-game minutes rule changes (now 20+).
+docker compose exec -T app python -m lofc.ingest.impect_matches --rescore
 
 # --- Fixtures (owner 2026-11-27, phase 5) ---
 # The match pull above also refreshes EFL Cup fixtures (2 calls; fixtures only, no game scores).
 # Region list for English / PL2 clubs: src/lofc/reference/club_regions.csv (owner checks once).
+
+# --- 2026-12-07 (N63): re-pull ONLY each league's Impect player list (current club + height),
+# one API call per league, then fill heights where Transfermarkt has none (TM still wins) ---
+docker compose exec -T app python -m lofc.ingest.impect --players-only
+docker compose exec -T app python -m lofc.model.player_bio

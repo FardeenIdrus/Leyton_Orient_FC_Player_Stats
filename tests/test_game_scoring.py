@@ -1,7 +1,7 @@
 """Per-game club scoring (owner 2026-11-23, N21): the club's own Performance / Physical /
 Overall formula applied to ONE game, from Impect's per-match KPIs and SkillCorner's per-match
 physical rows. Per 90; a ratio with nothing to divide by is left out (never estimated); games
-under 45 minutes keep their values but get no rating. Display only -- never the ranking (P11).
+under 20 minutes keep their values but get no rating. Display only -- never the ranking (P11).
 Pure functions: no API call, no database."""
 import pandas as pd
 import pytest
@@ -80,7 +80,7 @@ def test_scores_use_the_club_formula_within_the_games_pool():
 
 
 def test_short_games_keep_values_but_get_no_rating():
-    g = pd.concat([_pool(), _pool(1, minutes=30.0)], ignore_index=True)
+    g = pd.concat([_pool(), _pool(1, minutes=15.0)], ignore_index=True)
     out = gs.score_games(g)
     short = out.iloc[-1]
     assert pd.isna(short["overall"]) and pd.isna(short["performance"]) and short["metric_pcts"] == {}

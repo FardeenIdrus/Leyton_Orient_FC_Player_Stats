@@ -6,6 +6,8 @@ import {esc, dash, fmtInt, chip, pcol, bar, pctNum, thead, radar, orientSeries, 
 const $ = id => document.getElementById(id);
 const root = $('v-card');
 const KEY = `${root.dataset.player}/${root.dataset.competition}/${root.dataset.season}`;
+// owner 2026-12-04 (N49): straight to his report, generated -- the Report page reads the address
+$('h-report').href = `/report?player=${root.dataset.player}&competition=${root.dataset.competition}&season=${root.dataset.season}`;
 const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const show = (id, on) => { $(id).hidden = !on; };
 const INK = '#15171C', ORIENT = '#1F5FA8';
@@ -29,6 +31,10 @@ const query = obj => {
 const tile = (label, valueHtml, extra, title) =>
   `<div class="tile"${title ? ` title="${esc(title)}"` : ''}><div class="k">${esc(label)}</div><div class="v">${valueHtml}</div>${extra ? `<div class="x">${esc(extra)}</div>` : ''}</div>`;
 const textTile = (t, extra) => tile(t.label, esc(dash(t.value)), extra);
+// One cell of a ruled figure strip (owner 2026-12-07, N58): label over a big figure.
+const stripCell = t => `<div><span>${esc(t.label)}</span><b>${esc(dash(t.value))}</b></div>`;
+// "6th of 39 in this league" -> the rank in bold, the rest plain.
+const rankHtml = r => { const i = r.indexOf(' in '); return i < 0 ? esc(r) : `<b>${esc(r.slice(0, i))}</b>${esc(r.slice(i))}`; };
 const empty = text => `<p class="note">${esc(text)}</p>`;
 const tw = html => `<div class="tw">${html}</div>`;
 const NUMERIC = /^(Per|Season total|All phases|In possession|Out of possession|Minutes|Mins|Days|Matches|Goals|Assists|npxG|xA|Age|Saves|Tackles|Interceptions|Pass|Save|Top speed)/;
@@ -150,7 +156,7 @@ function renderRating(R) {
   $('r-notrated').innerHTML = R.not_rated ? `<div class="notice">${esc(R.not_rated)}</div>` : '';
   $('r-tiles').innerHTML = [R.overall, R.performance, R.physical].map((t, i) =>
     `<div class="score${i === 0 ? ' main' : ''}"${t.help ? ` title="${esc(t.help)}"` : ''}><div class="k">${esc(t.label)}</div>`
-    + `<div class="v">${chip(t.value)}</div>${t.rank_text ? `<div class="x">${esc(t.rank_text)}</div>` : ''}`
+    + `<div class="v">${chip(t.value)}</div>${t.rank_text ? `<div class="x">${rankHtml(t.rank_text)}</div>` : ''}`
     // rated against all midfielders: the tag sits where his rank would (he has none)
     + `${i === 0 && R.pool_tag ? `<div class="x"><span class="pill grey">${esc(R.pool_tag)}</span></div>` : ''}</div>`).join('');
   const M = R.money;
@@ -161,8 +167,10 @@ function renderRating(R) {
   show('r-adv', !!R.advisory);
   $('r-adv').innerHTML = R.advisory ? `<b>⚠️ ${esc(R.advisory.title)}</b><ul>${R.advisory.flags.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '';
   const S = R.strengths;
-  const line = (cls, label, items) => `<div><span class="${cls}">${label}</span> ${items.map(s => `${esc(s.metric)} (${s.pct})`).join(' · ')}</div>`;
-  $('r-sw').innerHTML = S ? line('g', 'Strengths', S.strengths) + line('r', 'Watch-outs', S.watch_outs) : '';
+  // Two lists, each metric with his percentile (owner 2026-12-07, N58).
+  const list = (cls, label, items) => `<div class="sw-col ${cls}"><h4>${label}</h4><ul class="sw-list">`
+    + items.map(s => `<li><span>${esc(s.metric)}</span><b>${esc(s.pct)}</b></li>`).join('') + '</ul></div>';
+  $('r-sw').innerHTML = S ? list('g', 'Strengths', S.strengths) + list('r', 'Watch-outs', S.watch_outs) : '';
 }
 
 const SBS_HELP = {
@@ -190,7 +198,7 @@ function renderSeasons(c) {
   if (!F) { $('cf').innerHTML = ''; $('cf-note').textContent = ''; return; }
   $('cf-h').textContent = F.heading;
   $('cf-sub').textContent = F.sub;
-  $('cf').innerHTML = F.tiles ? F.tiles.map(t => textTile(t)).join('') : '';
+  $('cf').innerHTML = F.tiles ? F.tiles.map(stripCell).join('') : '';
   const split = F.split ? `Played for: ${F.split.map(s => `${esc(s.club)}${s.league ? ` (${esc(s.league)})` : ''} ${s.minutes == null ? '—' : s.minutes.toLocaleString('en-GB')} min`).join(' · ')}. ` : '';
   $('cf-note').innerHTML = split + esc(F.empty || F.not_scored || '');
 }
@@ -224,13 +232,26 @@ function renderOutput(c) {
   const O = c.season_output;
   $('so-h').textContent = O.heading;
   $('so-sub').textContent = O.sub;
-  $('so').innerHTML = [...O.tiles, ...(O.rates ? O.rates.tiles : [])].map(t => textTile(t)).join('');
+  $('so').innerHTML = [...O.tiles, ...(O.rates ? O.rates.tiles : [])].map(stripCell).join('');
   $('so-cap').innerHTML = md([O.note, O.rates && O.rates.line].filter(Boolean).join(' '));
   const I = c.impect;
-  $('im').innerHTML = I.tiles.length ? I.tiles.map(t => textTile(t, t.pct_text)).join('') : empty('No Impect scores for this player.');
+  // One row per score, IMPECT first (owner 2026-12-07, N56): value, bar, Better than, Rank.
+  $('im-pool').textContent = I.pool_line || '';
+  $('im').innerHTML = I.tiles.length ? I.tiles.map((t, i) =>
+    `<li><span class="nm${i === 0 ? ' lead' : ''}">${esc(t.label)}</span><span class="v">${esc(t.value)}</span>`
+    + `<span class="bar"><i style="width:${t.bar_pct ?? 0}%"></i></span>`
+    + `<span class="t">${t.better_text ? `${esc(t.better_text)}<br><span>${esc(t.rank_text)}</span>` : '<span>Not ranked</span>'}</span></li>`).join('')
+    : `<li class="none">${esc('No Impect scores for this player.')}</li>`;
   const bp = I.by_position;
-  $('im-pos').innerHTML = bp ? `<p class="note">${esc(bp.caption)}</p>` + table(bp.columns, bp.rows, (col, v) =>
-    col === 'Minutes' ? fmtInt(v) : esc(dash(v))) : '';
+  // By position (N56): each score with Better than and Rank against that position's players,
+  // or the reason it has none.
+  const cell = c => c.value == null ? '<td class="c">—</td>'
+    : `<td class="c"><b>${esc(c.value)}</b>${c.better_text ? `<span>${esc(c.better_text)}</span>` : ''}`
+      + `${c.rank_text ? `<span>${esc(c.rank_text)}</span>` : ''}${c.note ? `<span class="mu">${esc(c.note)}</span>` : ''}</td>`;
+  $('im-pos').innerHTML = bp ? `<h4 class="im-bph">By position</h4><p class="note">${esc(bp.caption)}</p>`
+    + `<div class="tw"><table class="im-bp"><thead><tr><th>Position</th>${bp.labels.map(l => `<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>`
+    + bp.rows.map(r => `<tr><td>${esc(r.position)}<span>${fmtInt(r.minutes)} min</span></td>${r.cells.map(cell).join('')}</tr>`).join('')
+    + '</tbody></table></div>' : '';
 }
 
 // ---- performance ----------------------------------------------------------------------
@@ -539,6 +560,7 @@ function renderSimilar(D) {
   $('sim').innerHTML = `<table class="sim"><thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
 
+let simJump = false;
 async function loadSimilar() {
   simAsked = true;
   const mine = ++simReq;
@@ -547,7 +569,10 @@ async function loadSimilar() {
     const D = await api(`/api/card/${KEY}/similar${simApiQuery()}`);
     if (mine !== simReq) return;
     renderSimilar(D);
-    if (location.hash === '#c-similar') $('c-similar').scrollIntoView();
+    // Asked for by Find similar (or the link): land on it again once drawn, since sections
+    // above may have changed height during the first scroll.
+    if (location.hash === '#c-similar' || simJump) $('c-similar').scrollIntoView({block: 'start'});
+    simJump = false;
   } catch (e) {
     if (mine === simReq) $('sim').innerHTML = empty(`Could not load this section (${e.message}).`);
   }
@@ -568,7 +593,7 @@ function armSimilar(c) {
 function bindSimilar() {
   $('h-similar').onclick = () => {
     $('c-similar').scrollIntoView({behavior: 'smooth', block: 'start'});
-    if (!simAsked) loadSimilar();
+    if (!simAsked) { simJump = true; loadSimilar(); }
   };
   $('sim-scope').onclick = ev => {
     const b = ev.target.closest('button[data-scope]'); if (!b || b.dataset.scope === sim.scope) return;
@@ -646,8 +671,8 @@ const clubLines = n => {
   }
   return best;
 };
-// Each of his last games: better than X% of that position's games in his league (45+ minutes),
-// Top above 80 / Low below 20, as in Impect. Hollow dot = under 45 minutes (not counted).
+// Each of his last games: better than X% of that position's games in his league (20+ minutes),
+// Top above 80 / Low below 20, as in Impect. Hollow dot = under 20 minutes (not counted).
 // Owner 2026-11-23 (N21): the club's own Overall / Performance / Physical per game beside
 // Impect's scores; click a game for every metric behind it; Excel holds every game.
 let GP = null, gpErr = false, gpTab = 'overall', gpImp = 'impect', gpSel = null, gpW = 0;
@@ -717,16 +742,16 @@ function drawGames() {
       + `<text x="${x}" y="${dateY}" class="gp-min" text-anchor="middle">${esc(m.date)}</text>`;
     const base = `${where} · ${m.date} · ${m.minutes ?? '—'} min`;
     if (sc.pct == null) {
-      // a club score is not given for a game under 45 minutes: shown, never rated
+      // a club score is not given for a game under 20 minutes: shown, never rated
       if (gpClub(key) && !m.counted) {
         short++;
         svg += `<circle cx="${x}" cy="${y(50)}" r="5.5" class="gp-sub"/>`
-          + `<circle cx="${x}" cy="${y(50)}" r="14" class="gp-hit" data-g="${m.match_id}" data-tip="${esc(base + ' · no rating: under 45 min')}" tabindex="0"/>`;
+          + `<circle cx="${x}" cy="${y(50)}" r="14" class="gp-hit" data-g="${m.match_id}" data-tip="${esc(base + ' · no rating: under 20 min')}" tabindex="0"/>`;
       }
       return;
     }
     const val = gpClub(key) && sc.value != null ? ` · ${name} ${sc.value.toFixed(2)}` : '';
-    const tip = base + val + ` · better than ${sc.pct}% (${sc.level})` + (m.counted ? '' : ' · under 45 min, not counted');
+    const tip = base + val + ` · better than ${sc.pct}% (${sc.level})` + (m.counted ? '' : ' · under 20 min, not counted');
     const cls = !m.counted ? 'gp-sub' : sc.level === 'Top' ? 'gp-t' : sc.level === 'Low' ? 'gp-l' : 'gp-a';
     svg += `<text x="${x}" y="${y(sc.pct) - 12}" class="gp-pct" text-anchor="middle">${sc.pct}%</text>`
       + `<circle cx="${x}" cy="${y(sc.pct)}" r="${m.counted ? 7 : 5.5}" class="${cls}"/>`
@@ -736,7 +761,7 @@ function drawGames() {
   $('gp').innerHTML = cw ? svg + '</svg>' : '';
   const c = GP.counts[key];
   $('gp-counts').innerHTML = `<span class="c t">${c.Top} Top</span><span class="c a">${c.Average} Average</span><span class="c l">${c.Low} Low</span>`
-    + (short ? `<span class="c s">${short} under 45 min</span>` : '')
+    + (short ? `<span class="c s">${short} under 20 min</span>` : '')
     + `<span class="note">last ${g.length} games · click a dot for the game</span>`;
   // Owner 2026-11-27 (N26): one line names the pool; the Impect tab adds that its scores are match totals.
   $('gp-sub').textContent = GP.pool;
@@ -762,10 +787,10 @@ async function drawGameDetail() {
   // column (the tiles put a band in three and a % in Impect's, in the same place).
   const lvc = l => l === 'Top' ? 'Top' : l === 'Low' ? 'Low' : 'Average';
   const better = (sc, extra = '') => sc.pct == null
-    ? `<span class="mu">${m.counted ? '—' : 'no rating: under 45 min'}</span>`
+    ? `<span class="mu">${m.counted ? '—' : 'no rating: under 20 min'}</span>`
     : `<div class="gd-b"><div class="t"><i class="${lvc(sc.level)}" style="width:${sc.pct}%"></i></div>`
       + `<b>${sc.pct}%</b><span class="lv ${esc(sc.level || '')}">${esc(sc.level || '')}</span>${extra}</div>`;
-  const band = sc => sc.value == null ? `<span class="mu">${m.counted ? '—' : 'no rating: under 45 min'}</span>` : `${chip(sc.value)}<span class="of">/ 5</span>`;
+  const band = sc => sc.value == null ? `<span class="mu">${m.counted ? '—' : 'no rating: under 20 min'}</span>` : `${chip(sc.value)}<span class="of">/ 5</span>`;
   const row = (label, b, sc, extra) => `<tr><th scope="row">${label}</th><td>${b}</td><td>${better(sc, extra)}</td></tr>`;
   const imp = row('Impect', '<span class="mu">no band</span>', s.impect,
     `<span class="mu">Offensive ${s.offensive.pct ?? '—'}%, Defensive ${s.defensive.pct ?? '—'}%</span>`);

@@ -150,7 +150,7 @@ tr.fx-open>td{background:var(--soft);padding:0 10px 18px;border-bottom:1px solid
 .fx-sub{font-size:15px;font-weight:700;color:var(--ink);margin:18px 0 6px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .fx-ord{font-weight:400;font-size:14px;color:var(--muted)}
 table.fx-ps{width:100%;border-collapse:collapse;table-layout:fixed}
-col.c-w{width:72px}col.c-p{width:20%}col.c-l5{width:122px}col.c-ov{width:150px}col.c-next{width:170px}col.c-rep{width:19%}
+col.c-w{width:72px}col.c-p{width:20%}col.c-l5{width:176px}col.c-ov{width:150px}col.c-next{width:170px}col.c-rep{width:19%}
 col.c-in{width:190px}col.c-num{width:90px}
 /* By scout (owner 2026-12-04): the By game rows; the day is on each row */
 .fx-bys td.fx-time{white-space:nowrap}
@@ -179,6 +179,8 @@ table.fx-ps tr.on td{background:#F5FAF7}
 .fx-hist b{color:var(--ink);font-weight:600}
 .fx-sug{margin-top:4px;color:var(--ink)}
 .fx-dots{display:flex;gap:5px;align-items:center;padding-top:4px}
+.fx-l5{display:flex;align-items:center;gap:8px}.fx-l5+.fx-l5{margin-top:4px}
+.fx-src{width:58px;flex:none;font-size:13px;color:var(--muted);padding-top:4px}
 .fx-dot{width:14px;height:14px;border-radius:7px;border:2px solid #fff}
 .fx-dot.T{background:var(--hi)}.fx-dot.A{background:#A87B00}.fx-dot.L{background:var(--lo)}.fx-dot.N{background:#fff;border-color:#CDD1D7}
 
@@ -234,3 +236,10 @@ td.fx-assign-c .fx-un{margin:6px 0 0 6px}
 .fx-counts .fx-pill.hand{margin-left:0}
 .fx-match .fx-pill.hand{margin:0 0 0 8px;font-size:13px;vertical-align:middle}
 .fx-pop-list label .note{white-space:nowrap;flex:none}
+
+/* Live or Video (owner 2026-12-04, N47) */
+.fx-how{display:inline-flex;border:1px solid var(--ctl,#CDD1D7);border-radius:8px;overflow:hidden;vertical-align:middle;margin:6px 0 0 6px}
+.fx-how button{font:inherit;font-size:14px;padding:5px 10px;border:0;background:#fff;color:inherit;cursor:pointer;min-height:34px}
+.fx-how button+button{border-left:1px solid var(--ctl,#CDD1D7)}
+.fx-how button[aria-pressed=true]{background:#15171C;color:#fff;font-weight:600}
+.fx-plan-r .fx-how{margin-top:0}
