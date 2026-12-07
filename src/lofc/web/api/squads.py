@@ -97,8 +97,8 @@ def _build(params):
     """(payload, the page view) for one request."""
     t0 = time.perf_counter()
     d = _data()
-    payload = {"title": TITLE, "meta": "", "asof": [], "empty": None, "columns": [],
-               "rows": [], "links": [], "messages": [], "tiles": [], "stale": False,
+    payload = {"title": TITLE, "meta": "", "asof": "", "empty": None, "columns": [],
+               "rows": [], "links": [], "messages": [], "tiles": [],
                "csv": {"label": "⬇ Download (CSV)", "name": "lofc_squads.csv"},
                "footer": FOOTER, "options": {}, "state": {}}
     if d.cur is None or d.rows.empty:
@@ -108,8 +108,6 @@ def _build(params):
     payload["meta"] = f"{d.cur_name}. Click a player to open his card."
     payload["asof"] = Q.date_line(d.impect_date, d.contracts_date, d.loans_date, d.today,
                                   v.tm_in_scope)
-    payload["stale"] = bool(v.tm_in_scope and Q.is_stale(d.contracts_date or d.loans_date,
-                                                          d.today))
     payload["columns"] = v.columns
     payload["rows"] = Q.web_cells(v, d.today)
     payload["links"], payload["messages"] = Q.links(v, d.targets)

@@ -95,6 +95,10 @@
 .fx-listbar{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;margin:16px 2px 12px}
 .fx-listbar[hidden]{display:none}
 .fx-listctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fx-statusbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.fx-cov{font:inherit;font-size:15px;border:0;background:none;padding:0 6px 0 0;color:var(--ink)}
+.fx-cov[hidden]{display:none}
+.fx-cov:focus-visible i{outline:2px solid var(--orient);outline-offset:2px}
 .fx-inl{font-size:15px;color:var(--muted)}
 #v-fixtures .fx-sort{height:40px;width:auto}
 .fx-status{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:16px;color:var(--muted)}
@@ -243,3 +247,9 @@ td.fx-assign-c .fx-un{margin:6px 0 0 6px}
 .fx-how button+button{border-left:1px solid var(--ctl,#CDD1D7)}
 .fx-how button[aria-pressed=true]{background:#15171C;color:#fff;font-weight:600}
 .fx-plan-r .fx-how{margin-top:0}
+
+/* By scout, his reports from a past game (owner 2026-12-07, N65): grade badge, Open report */
+.fx-his col.c-p{width:32%}.fx-his col.c-v{width:15%}.fx-his col.c-gr{width:9%}.fx-his col.c-num{width:13%}.fx-his col.c-open{width:18%}
+.fx-gr{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:5px;font-weight:700;font-size:14px;color:#fff;background:#7C8591}
+.fx-gr.A{background:#1E7A45}.fx-gr.B{background:#56A83A}.fx-gr.C{background:#DDA01C;color:#2A1E00}.fx-gr.D{background:#C8372D}
+.fx-opn{text-align:right}

@@ -82,22 +82,34 @@ def match_of(game: dict, fixtures: list) -> dict | None:
 def previous(reports: pd.DataFrame, players: dict, game_pct: dict, stand: list, start: dt.date, end: dt.date,
              fixtures: list | None = None) -> dict:
     """The previous week. `reports`: scout_reports rows; `players`: player id (str) -> {ov, pos};
-    `game_pct`: (match date, player id) -> his club per-game "better than %" in that game;
+    `game_pct`: (match key, player id) -> his club per-game "better than %" in that game. Found
+    through the match the game is linked to (a day either side), never the report's own date:
+    a report dated a day off left whole games blank (owner 2026-12-07);
     `stand`: Top games by players off our radar ({pid, n, pos, lg, pct, d, h, a, key, ...});
     `fixtures`: the played matches ({key, d, h, a, hg, ag}), to link each covered game to its
     match for the day view (owner 2026-12-07, 7f): its score and the Top games in it."""
     a, b = str(start), str(end)
     rows = []
+    linked: dict = {}           # (date, home, away) -> the match key, worked out once per game
+
+    def key_of(d, h, aw):
+        k = (d, h, aw)
+        if k not in linked:
+            m = match_of({"d": d, "h": h, "a": aw}, fixtures or []) if d else None
+            linked[k] = m["key"] if m else None
+        return linked[k]
+
     for x in reports.to_dict("records"):
         pid = _pid(x.get("player_id"))
         p = players.get(pid) or {}
         d = _day(x.get("fixture_date"))
+        mk = key_of(d, x.get("home_team") or "", x.get("away_team") or "") if pid else None
         rows.append({"sid": str(x["submission_id"]), "s": x.get("scout") or "", "o": x.get("observation") or "",
                      "n": x.get("player_name") or "", "pid": pid, "club": x.get("club_name") or "",
                      "h": x.get("home_team") or "", "a": x.get("away_team") or "", "d": d, "sub": _day(x.get("submitted_at")),
                      "v": x.get("verdict"), "g": x.get("grade") or None,
                      "pos": p.get("pos") or _scout_pos(x.get("positions_played")),
-                     "ov": p.get("ov"), "gm": game_pct.get((d, int(pid))) if pid and d else None})
+                     "ov": p.get("ov"), "gm": game_pct.get((mk, int(pid))) if pid and mk else None})
     R = [r for r in rows if r["d"] and a <= r["d"] <= b]
     late = sum(1 for r in rows if r["d"] and r["d"] < a and r["sub"] and a <= r["sub"] <= b)
 

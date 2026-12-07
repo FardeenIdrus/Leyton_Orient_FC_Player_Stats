@@ -114,7 +114,7 @@ function cell(c, v, link) {
     return `<td class="c"><span class="chip c0" title="${esc(v.note)}" aria-label="${esc(v.note)}">${esc(v.t)}</span><span class="hlp" title="${esc(v.note)}">ⓘ</span></td>`;
   if (c.kind === 'rating') return `<td class="c">${v === DASH ? `<span class="chip c0">${DASH}</span>` : chip(v)}</td>`;
   if (c.kind === 'num') return `<td class="n">${esc(v)}</td>`;
-  if (c.kind === 'tm') return `<td class="cut${P.stale && v !== DASH ? ' stale' : ''}" title="${esc(v)}">${esc(v)}</td>`;
+  if (c.kind === 'tm') return `<td class="cut" title="${esc(v)}">${esc(v)}</td>`;
   return `<td class="cut" title="${esc(v)}">${esc(v)}</td>`;
 }
 
@@ -145,7 +145,7 @@ const watcher = new IntersectionObserver(es => {
 function draw() {
   $('sq-title').textContent = P.title;
   $('sq-meta').textContent = P.meta || ' ';
-  $('sq-asof').innerHTML = P.asof.map(a => `<span${a.stale ? ' class="stale"' : ''}>${esc(a.t)}</span>`).join(' · ');
+  $('sq-asof').textContent = P.asof || '';
   $('sq-banner').innerHTML = P.empty ? `<div class="info">${esc(P.empty)}</div>` : '';
   $('sq-tiles').innerHTML = P.tiles.map(t =>
     `<div class="tile"><div class="k">${esc(t.label)}</div><div class="v">${esc(t.value)}</div></div>`).join('');

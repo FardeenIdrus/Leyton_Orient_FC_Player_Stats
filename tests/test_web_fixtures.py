@@ -380,7 +380,7 @@ def test_by_scout_uses_the_by_game_rows_and_drop_downs():
     body = js.split("function drawScouts(rows) {")[1].split("\n}\n")[0]
     assert "gameRow(r, true)" in body and "pastRow(r, true, " in body           # same rows, with the day
     assert "His reports from this game" in js and "Standouts not reported" in js
-    assert "<th>Overall</th><th>In this game</th>" in js                                 # real table columns
+    assert "<th>Season Overall</th><th>Game Overall</th>" in js                       # real table columns (N65 names)
     assert "Report not linked to a player yet" in js                            # a dash always says why
     for gone in ("fx-splist", "fx-mg", "toWatchCell"):
         assert gone not in js, gone
@@ -479,3 +479,57 @@ def test_the_page_offers_live_or_video_once_a_scout_is_assigned():
     import lofc.web
     js = (Path(lofc.web.__file__).parent / "static" / "js" / "fixtures.js").read_text()
     assert "/api/fixtures/how" in js and "data-how" in js and "'Live'" in js and "'Video'" in js
+
+
+def test_past_games_window_is_7_14_or_21_days():
+    """Owner 2026-12-07 (N65): "Past 3 weeks" becomes "Past games" with 7 / 14 / 21 days."""
+    now = pd.Timestamp("2026-12-07 12:00")
+    for win, days in (("past7", 7), ("past14", 14), ("past", 21)):
+        start, end = api.window(win, now)
+        assert start == pd.Timestamp("2026-12-07") - pd.Timedelta(days=days) and end == now
+        assert api.is_past(win)
+    assert not api.is_past("7") and not api.is_past("14")
+
+
+def test_past_excel_has_a_reports_sheet_with_the_scouts_full_comments():
+    """Owner 2026-12-07 (N65): the Excel gains a "Reports" sheet -- one row per report at the
+    games shown, with the scout's full comments."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    d = _data()
+    g = d["games"][0]
+    g.update({"region": ["London & South East", None], "gp": {"7": 81},
+              "reports": [{"p": "Form Man", "v": "Sign", "s": "Ann", "pid": 7, "sid": "s1", "grade": "A", "how": "Live"},
+                          {"p": "Nobody", "v": "Monitor", "s": "Bob", "pid": None, "sid": "s2", "grade": "C", "how": "Video"}]})
+    wb = load_workbook(BytesIO(api.workbook(d, ["m:1"], comments={"s1": "Dominant in the air.", "s2": "Faded late."})))
+    assert "Reports" in wb.sheetnames
+    rows = [r for r in wb["Reports"].values]
+    assert rows[0] == ("Date", "Game", "Scout", "Live / Video", "Player", "Position", "Verdict", "Grade",
+                       "Game Overall", "Scout's comments")
+    assert rows[1] == ("Sun 29 Nov", "Leyton Orient v Bolton", "Ann", "Live", "Form Man", "Winger", "Sign", "A",
+                       "81%", "Dominant in the air.")
+    assert rows[2][4:] == ("Nobody", None, "Monitor", "C", None, "Faded late.")   # blank cells
+    # coming games: no Reports sheet
+    d2 = _data()
+    assert "Reports" not in load_workbook(BytesIO(api.workbook(d2, ["m:1"]))).sheetnames
+
+
+def test_past_games_page_has_days_covered_only_and_open_report():
+    """Owner 2026-12-07 (N65, mockup approved): Past games with 7 / 14 / 21 days; a Covered only
+    switch in By scout (off by default, owner 2026-12-07; on hides the not-covered games); his reports show
+    Verdict, Grade, Season Overall, Game Overall and an Open report button."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    js = (root / "static" / "js" / "fixtures.js").read_text()
+    html = (root / "templates" / "fixtures.html").read_text()
+    assert ">Past games<" in html and "Past 3 weeks" not in html and "Past 3 weeks" not in js
+    for w, l in (("past7", "7 days"), ("past14", "14 days"), ("past", "21 days")):
+        assert f'data-d="{w}"' in html and l in html
+    assert 'id="fx-cov"' in html and "Covered only" in html
+    # owner 2026-12-07: OFF by default -- not-covered games are never hidden without asking
+    assert '<button type="button" class="switch fx-cov" id="fx-cov" role="switch" aria-checked="false" hidden>' in html
+    assert "covOnly = false" in js and "covOnly = st.cov === '1'" in js
+    for t in ("<th>Grade</th>", "<th>Season Overall</th>", "<th>Game Overall</th>", "Open report",
+              "/scout-reports?open="):
+        assert t in js, t

@@ -48,11 +48,10 @@ def previous_data(weeks: int, user: WebUser, today: dt.date | None = None) -> di
     start, end = home.previous_range(today, weeks)
     data = fxa.build("past", user, full=True)
     P = data["players"]
-    pct = {}
+    pct = {}            # (match key, player id) -> Game Overall: looked up through the linked match
     for g in data["games"]:
-        d = str(g["at"])[:10]
         for pid, v in (g.get("gp") or {}).items():
-            pct[(d, int(pid))] = v
+            pct[(g["key"], int(pid))] = v
     stand = []
     for g in data["games"]:
         for s in g.get("stand") or []:

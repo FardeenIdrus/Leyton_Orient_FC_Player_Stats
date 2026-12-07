@@ -653,6 +653,13 @@ def card_generate_report(s, w):
         loaded = False
     s.note("card: report opens for this player", None if ok and loaded else f"{s.page.url} loaded={loaded}")
     s.shot("card_generate_report", w)
+    # owner 2026-12-07: the report has a way back to the player page it was opened from
+    back = s.page.locator("#back")
+    label = back.inner_text() if back.count() and back.is_visible() else ""
+    s.note("report: back link names the player", None if label.startswith("← Back to ") and label != "← Back" else repr(label))
+    if label:
+        s.step("report: back to the player", lambda p: back.click(timeout=3000), expect_nav=True)
+        s.note("report: back returns to his page", None if "/player/39154/5/318" in s.page.url else s.page.url)
 
 
 def card_other_players(s, w):
@@ -2177,7 +2184,8 @@ def _sq_non_tm(s):
 
 def squads_first_view(s, w):
     """Opens on Leyton Orient: League + Club in the URL, tiles = rows, the date line names both
-    sources, a stale Transfermarkt date is amber, the first row is in view."""
+    sources in one quiet "Data as of" line beside Download (N40: no amber), the filter boxes
+    line up, the first row is in view."""
     s.goto("/squads", check=False)
     _wait_js(s, "() => /club=/.test(location.search)")
     s.note("squads: opens on Leyton Orient", None if "club=Leyton+Orient" in s.page.url
@@ -2187,21 +2195,21 @@ def squads_first_view(s, w):
            else f"tile {_sq_tile(s, 'Players')} vs {n} rows")
     line = s.page.inner_text("#sq-asof")
     s.note("squads: date line names Impect and Transfermarkt",
-           None if re.match(r"Minutes: Impect \d+ \w{3} · Contracts", line) and "(" in line else line)
-    days = [int(x) for x in re.findall(r"\((\d+) days?\)", line)]
-    amber = s.page.locator("#sq-asof .stale").count()
-    s.note("squads: Transfermarkt over 30 days is amber",
-           None if (amber > 0) == any(d > 30 for d in days) else f"{days} / {amber} amber")
-    if any(d > 30 for d in days):
-        s.note("squads: stale contract cells amber",
-               None if s.page.locator("#sq-body td.stale").count() else "no amber cells")
+           None if re.match(r"Data as of: Impect \d+ \w{3} · Transfermarkt", line) else line)
+    s.note("squads: date line sits beside Download", None if s.page.locator(".sq-head #sq-asof").count() else "not in the table head")
+    s.note("squads: no amber anywhere (N40)", None if not s.page.locator("#v-squads .stale").count() else "amber shown")
+    # owner 2026-12-07 (N40): both filter rows share one grid -- the boxes' left edges line up
+    lefts = s.page.evaluate("""() => [...document.querySelectorAll('#v-squads .sq-grid')].map(g =>
+        [...g.children].map(c => Math.round(c.getBoundingClientRect().left)))""")
+    ok = len(lefts) == 2 and lefts[0][:3] == lefts[1][:3] and lefts[0][3] == lefts[1][4]
+    s.note("squads: filter boxes line up in both rows", None if ok else str(lefts))
     first = s.page.locator("#sq-body tr.click").first
     box = first.bounding_box() if first.count() else None
     s.note("squads: first row inside the 1440x900 viewport",
            None if box and box["y"] + box["height"] <= 900 else f"first row box {box}")
     heads = _sq_heads(s)
     s.note("squads: columns", None if heads[:4] == ["Player", "Position", "Age", "Minutes"]
-           and heads[4].startswith("Rating") and heads[5:] == ["Contract to", "Loan"] else str(heads))
+           and heads[4].startswith("Rating") and heads[5:] == ["Contract to", "Loan", "Loan ends"] else str(heads))
 
 
 def squads_markers(s, w):
@@ -4401,7 +4409,7 @@ def fixtures_remembers(s, w):
 
 
 def fixtures_player_link_and_past(s, w):
-    """A player's name opens his page (and its back link returns here); Past 3 weeks lists the
+    """A player's name opens his page (and its back link returns here); Past games lists the
     games played with their scout reports; Excel downloads a workbook."""
     s.goto("/fixtures", check=False)
     if not _fx_ready(s):
@@ -4432,8 +4440,15 @@ def fixtures_player_link_and_past(s, w):
         s.note("fixtures: Excel has a sheet per region", None if sheets[0] == "Games" and len(sheets) >= 2 else str(sheets))
     else:
         s.note("fixtures: filtered Excel downloads", str(r2.status if r2 else "no link"))
-    s.step("fixtures: Past 3 weeks", lambda p: p.locator('#fx-win [data-w="past"]').click(timeout=3000))
+    # owner 2026-12-07 (N65): Past games, then how far back (21 days: the local copy's games stop in Nov)
+    s.step("fixtures: Past games", lambda p: p.locator('#fx-win [data-w="past7"]').click(timeout=3000))
     _fx_ready(s)
+    s.note("fixtures: Past games offers 7 / 14 / 21 days", None if s.page.locator("#fx-days").is_visible()
+           and s.page.locator("#fx-days button").all_inner_texts() == ["7 days", "14 days", "21 days"] else "days choice missing")
+    s.step("fixtures: Past 21 days", lambda p: p.locator('#fx-days [data-d="past"]').click(timeout=3000))
+    _fx_ready(s)
+    summ = s.page.inner_text("#fx-summary")
+    s.note("fixtures: summary says Past 21 days, covered, reports", None if summ.startswith("Past 21 days:") and "covered" in summ else summ)
     s.note("fixtures: past games listed", None if s.page.locator("#fx-list .fx-row").count() else "none")
     s.note("fixtures: past has no views", None if s.page.locator("#fx-views").is_hidden() else "views shown")
     key = s.page.inner_text("#fx-key")
@@ -4452,6 +4467,28 @@ def fixtures_player_link_and_past(s, w):
     # game under a scout shows his reports and the standouts not reported
     s.step("fixtures: past By scout", lambda p: p.locator('#fx-by [data-b="scout"]').click(timeout=3000))
     s.note("fixtures: past By scout uses game rows", None if s.page.locator("#fx-list table.fx-bys tr.fx-row").count() else "no game rows")
+    # owner 2026-12-07 (N65): Covered only, OFF by default (nothing hidden without asking); on hides
+    # the not-covered games
+    groups = lambda: s.page.locator("#fx-list .fx-scout-h b").all_inner_texts()
+    s.note("fixtures: Covered only is off by default", None if s.page.locator("#fx-cov").is_visible()
+           and s.page.get_attribute("#fx-cov", "aria-checked") == "false" else "switch missing or on")
+    s.note("fixtures: Covered only off shows Not covered", None if "Not covered" in groups() else str(groups()))
+    s.step("fixtures: Covered only on", lambda p: p.locator("#fx-cov").click(timeout=3000))
+    s.note("fixtures: Covered only on hides Not covered", None if s.page.get_attribute("#fx-cov", "aria-checked") == "true"
+           and "Not covered" not in groups() else str(groups()))
+    x3 = s.page.evaluate("() => document.querySelector('#fx-xl')?.href || ''")
+    r3 = s.page.request.get(x3) if x3 else None
+    if r3 is not None and r3.status == 200 and r3.body()[:2] == b"PK":
+        import io
+        import re as _re
+        import zipfile
+        (s.out / "fixtures_past_by_scout.xlsx").write_bytes(r3.body())
+        z = zipfile.ZipFile(io.BytesIO(r3.body()))
+        sheets = _re.findall(r'<sheet [^>]*name="([^"]+)"', z.read("xl/workbook.xml").decode())
+        s.note("fixtures: past Excel has a Reports sheet", None if sheets[:2] == ["Games", "Reports"] else str(sheets))
+    else:
+        s.note("fixtures: past Excel downloads", str(r3.status if r3 else "no link"))
+    s.step("fixtures: Covered only off again", lambda p: p.locator("#fx-cov").click(timeout=3000))
     first_scout = s.page.evaluate("() => { const h = document.querySelector('#fx-list .fx-scout-h b'); return h ? h.textContent : ''; }")
     if first_scout and first_scout != "Not covered":
         s.step("fixtures: open a scout's past game", lambda p: p.locator("#fx-list table.fx-bys").first.locator("tr.fx-row").first.click(timeout=3000))
@@ -4459,7 +4496,11 @@ def fixtures_player_link_and_past(s, w):
         s.note("fixtures: a scout's past game shows his reports and standouts not reported",
                None if subs == ["His reports from this game", "Standouts not reported"] else str(subs))
         heads = s.page.locator("#fx-list table.fx-bys").first.locator("tr.fx-open table.fx-ps").first.locator("th").all_inner_texts()
-        s.note("fixtures: his reports show Verdict, Overall, In this game", None if heads[:4] == ["Player", "Verdict", "Overall", "In this game"] else str(heads))
+        s.note("fixtures: his reports show Verdict, Grade, Season and Game Overall", None
+               if heads[:5] == ["Player", "Verdict", "Grade", "Season Overall", "Game Overall"] else str(heads))
+        op = s.page.locator("#fx-list table.fx-bys").first.locator("tr.fx-open .fx-opn a").first
+        oh = op.get_attribute("href") if op.count() else ""
+        s.note("fixtures: Open report opens the full report", None if (oh or "").startswith("/scout-reports?open=") else str(oh))
     s.shot("fixtures_past_by_scout", w, full=True)
     s.step("fixtures: back to By game", lambda p: p.locator('#fx-by [data-b="game"]').click(timeout=3000))
     # owner 2026-12-04 (speed B): going back to a window already opened makes no new request
@@ -4467,7 +4508,7 @@ def fixtures_player_link_and_past(s, w):
     s.page.on("request", lambda r: reqs.append(r.url) if "/api/fixtures?" in r.url else None)
     s.step("fixtures: back to Next 7 days", lambda p: p.locator('#fx-win [data-w="7"]').click(timeout=3000))
     _fx_ready(s)
-    s.step("fixtures: Past 3 weeks again", lambda p: p.locator('#fx-win [data-w="past"]').click(timeout=3000))
+    s.step("fixtures: Past games again", lambda p: p.locator('#fx-win [data-w="past7"]').click(timeout=3000))
     _fx_ready(s)
     s.note("fixtures: windows kept, no reload on switching back", None if not reqs else str(reqs))
     s.step("fixtures: back to Next 7 days", lambda p: p.locator('#fx-win [data-w="7"]').click(timeout=3000))

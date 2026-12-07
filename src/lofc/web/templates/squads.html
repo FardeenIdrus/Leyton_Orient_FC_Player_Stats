@@ -9,7 +9,8 @@
   <div class="meta" id="sq-meta">&nbsp;</div>
 
   <div class="filters" id="filters">
-    <div class="fl" id="fl-main">
+    <!-- owner 2026-12-07 (N40): both rows on one five-column grid, so the boxes line up -->
+    <div class="sq-grid" id="fl-main">
       <div class="f f-league"><label for="f-league">League</label><select class="ctl" id="f-league" name="league"></select></div>
       <div class="f f-club"><label for="f-club">Club</label>
         <div class="searchbox"><input class="ctl" id="f-club" name="club" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="club-results" placeholder="Any club, any league…">
@@ -18,7 +19,7 @@
       <div class="f f-player"><label for="f-q">Player</label>
         <input class="ctl" id="f-q" name="q" type="search" placeholder="Search a player…" autocomplete="off"></div>
     </div>
-    <div class="fl" id="fl-more">
+    <div class="sq-grid" id="fl-more">
       <div class="f f-position"><label for="f-position">Position</label><select class="ctl" id="f-position" name="position"></select></div>
       <div class="f f-range"><label for="f-age">Maximum age</label>
         <div class="pair"><input type="range" id="f-age" name="max_age" min="16" max="40" step="1" aria-label="Maximum age"><output id="age-out" class="val"></output></div></div>
@@ -28,12 +29,12 @@
     </div>
   </div>
 
-  <div class="note" id="sq-asof"></div>
   <div id="sq-banner"></div>
   <div class="tiles" id="sq-tiles"></div>
 
   <div class="card" id="sq-card">
     <div class="sq-head">
+      <div class="sq-asof" id="sq-asof"></div>
       <div id="sq-click" role="status"></div>
       <a class="btn small" id="csv" href="/api/squads.csv" download>⬇ Download (CSV)</a>
     </div>

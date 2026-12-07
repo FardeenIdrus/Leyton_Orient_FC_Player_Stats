@@ -189,3 +189,13 @@ def test_standouts_are_top_games_of_20_minutes_best_first():
 def test_who_covered_a_past_game():
     assert fx.covered_by([{"s": "Ann"}, {"s": "Bob"}, {"s": "Ann"}]) == [{"name": "Ann", "n": 2}, {"name": "Bob", "n": 1}]
     assert fx.covered_by([]) == []
+
+
+def test_a_report_at_a_game_carries_its_id_grade_and_live_or_video():
+    """Owner 2026-12-07 (N65): his reports from a game show Grade and open the full report."""
+    reps = pd.DataFrame({"submission_id": ["s1"], "player_name": ["A"], "verdict": ["Sign"], "scout": ["Ann"],
+                         "player_id": [1.0], "grade": ["B"], "observation": ["Video"],
+                         "home_team": ["Leyton Orient"], "away_team": ["Bolton"],
+                         "fixture_date": pd.to_datetime(["2026-11-21"])})
+    got = fx.reports_at(reps, pd.Timestamp("2026-11-21 15:00"), "Leyton Orient", "Bolton")
+    assert got == [{"p": "A", "v": "Sign", "s": "Ann", "pid": 1, "sid": "s1", "grade": "B", "how": "Video"}]

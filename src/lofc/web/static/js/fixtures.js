@@ -19,6 +19,12 @@ const VIEWS = [
   ['watch', 'Watchlist', 'on the list', 'A player on the watchlist', p => !!p.watch],
 ];
 let D = null, win = '7', view = 'all', by = 'game', tab = 'all', planScout = '';
+// Past games (owner 2026-12-07, N65): 7, 14 or 21 days back ("past" = 21, as Home and old links);
+// Covered only: By scout lists only the games a scout filed reports at (off by default, owner 2026-12-07)
+const PAST_DAYS = {past7: 7, past14: 14, past: 21};
+const isPast = w => w in PAST_DAYS;
+const pastLabel = () => `Past ${PAST_DAYS[win]} days`;
+let pastWin = 'past7', covOnly = false;
 let bySq = {};                    // players by club, built once per load (speed)
 // Leagues and Regions: tick any number; none ticked = all
 const sel = {lg: new Set(), region: new Set(), day: new Set(), scout: new Set()};
@@ -102,7 +108,7 @@ function gamesFor(F, v = view) {
   const on = v !== 'all' || nOn(F) - (F.least > 1 ? 1 : 0) > 0;
   return D.games.map(g => {
     const all = [...(bySq[g.hs] || []).map(p => ({...p, side: g.home})), ...(g.as === g.hs ? [] : (bySq[g.as] || []).map(p => ({...p, side: g.away})))];
-    if (win === 'past') {
+    if (isPast(win)) {
       // a played game's players to show are its standouts (Top games), best game first
       const by = new Map(all.map(p => [String(p.id), p]));
       const st = (g.stand || []).map(x => by.has(String(x.pid)) ? {...by.get(String(x.pid)), gamePct: x.pct} : null).filter(Boolean);
@@ -128,7 +134,7 @@ function filterWords(F) {
   const w = [view !== 'all' ? VIEWS.find(v => v[0] === view)[1] : '', ...lab('verdict'), ...lab('form'), ...lab('iform').map(x => 'IMPECT ' + x), ...lab('ov').map(x => 'Overall ' + x),
     ...lab('age'), ...lab('pos'), ...lab('watch'), F.least > 1 ? `at least ${F.least} matching players` : '',
     sel.day.size ? [...sel.day].sort().map(d => dShort(new Date(d + 'T12:00:00Z'))).join(', ') : '', sel.lg.size ? [...sel.lg].join(', ') : '', sel.region.size ? [...sel.region].join(', ') : '', sel.scout.size ? [...sel.scout].map(scoutLabel).join(', ') : '', $('fx-q').value ? `search "${$('fx-q').value}"` : ''];
-  return [`${win === 'past' ? 'Past 3 weeks' : `Next ${win} days`}`, ...w.filter(Boolean)].join('; ');
+  return [isPast(win) ? pastLabel() : `Next ${win} days`, ...w.filter(Boolean)].join('; ');
 }
 
 // ---- remembered settings (owner 2026-11-27): every filter lives in the address (shareable) and is
@@ -139,7 +145,7 @@ let pendingPos = new Set();
 function saveState() {
   const ticks = g => [...document.querySelectorAll(`[data-g="${g}"] input:checked`)].map(i => i.value).join(SEP);
   const patch = {win: win === '7' ? '' : win, view: view === 'all' ? '' : view, by: by === 'game' ? '' : by,
-    tab: tab === 'all' ? '' : tab, ps: planScout,
+    tab: tab === 'all' ? '' : tab, ps: planScout, cov: covOnly ? '1' : '',
     sort: $('fx-sort').value === 'time' ? '' : $('fx-sort').value, q: $('fx-q').value.trim(),
     lg: [...sel.lg].join(SEP), region: [...sel.region].join(SEP), day: [...sel.day].join(SEP), scout: [...sel.scout].join(SEP)};
   for (const g of MORE) patch[g] = g === 'pos' && !document.querySelector('#fx-pos input') ? [...pendingPos].join(SEP) : ticks(g);
@@ -148,7 +154,9 @@ function saveState() {
 }
 function applyState(st) {
   const list = k => (st[k] || '').split(SEP).filter(Boolean);
-  win = ['7', '14', 'past'].includes(st.win) ? st.win : '7';
+  win = ['7', '14', ...Object.keys(PAST_DAYS)].includes(st.win) ? st.win : '7';
+  if (isPast(win)) pastWin = win;
+  covOnly = st.cov === '1';
   view = VIEWS.some(v => v[0] === st.view) ? st.view : 'all';
   by = ['game', 'player', 'scout'].includes(st.by) ? st.by : 'game';
   tab = st.tab === 'plan' ? 'plan' : 'all';
@@ -162,14 +170,20 @@ function applyState(st) {
     for (const i of document.querySelectorAll(`[data-g="${g}"] input`)) i.checked = on.has(i.value);
   }
   if (MORE.some(g => list(g).length)) $('fx-more').open = true;
-  for (const x of $('fx-win').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.w === win));
+  winButtons();
   for (const x of $('fx-by').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.b === by));
 }
 
+// the window buttons: Past games is pressed for any of its 7 / 14 / 21 days
+function winButtons() {
+  for (const x of $('fx-win').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.w === win || (isPast(win) && isPast(x.dataset.w))));
+  $('fx-days').hidden = !isPast(win);
+  for (const x of $('fx-days').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.d === win));
+}
 function draw() {
   if (!D) return;
   saveState();
-  const F = filt(), past = win === 'past';
+  const F = filt(), past = isPast(win);
   // the two tabs (owner 2026-11-30, N33); Scout plan is for coming games
   const t = past ? 'all' : tab, nPlan = D.games.filter(g => g.scout).length;
   $('fx-n-all').textContent = D.games.length;
@@ -182,26 +196,33 @@ function draw() {
   if (t === 'plan') { $('fx-key').hidden = true; return drawPlan(); }
   $('fx-more-n').textContent = nOn(F) ? `(${nOn(F)} on)` : '';
   $('fx-sec-views').hidden = past;
-  // Past 3 weeks: what Standout means, in one line (owner 2026-11-27; the missed-player label was removed 2026-12-04)
+  // Past games: what Standout means, in one line (owner 2026-11-27; the missed-player label was removed 2026-12-04)
   $('fx-key').hidden = !past;
   $('fx-key').innerHTML = '<b>Standout</b> = a Top game here (better than 80% of games at his position).';
   if (!past) $('fx-views').innerHTML = VIEWS.map(([k, l, d, t]) => {
     const n = gamesFor(F, k).length;
     return `<button type="button" class="fx-view" data-v="${k}" aria-pressed="${k === view}" data-tip="${esc(t)}"><b>${n}</b><i>${esc(l)}</i><span>${esc(d)}</span></button>`;
   }).join('');
-  const rows = gamesFor(F, past ? 'all' : view);
-  const total = D.games.length, hidden = total - rows.length;
+  const all = gamesFor(F, past ? 'all' : view);
+  // Covered only (N65): By scout, past games -- the games with a scout report
+  const cov = past && by === 'scout';
+  $('fx-cov').hidden = !cov;
+  $('fx-cov').classList.toggle('on', covOnly);
+  $('fx-cov').setAttribute('aria-checked', String(covOnly));
+  const rows = cov && covOnly ? all.filter(r => (r.g.reports || []).length) : all;
+  const total = D.games.length, hidden = total - all.length, notCov = all.length - rows.length;
+  const nRep = D.games.reduce((s, g) => s + (g.reports || []).length, 0);
   $('fx-summary').textContent = past
-    ? `Past 3 weeks: ${total} games, ${D.games.filter(g => (g.reports || []).length).length} with scout reports`
+    ? `${pastLabel()}: ${total} games, ${D.games.filter(g => (g.reports || []).length).length} covered, ${nRep} scout report${nRep === 1 ? '' : 's'}`
     : `Next ${win} days: ${total} games`;
   const filtered = hidden || (view !== 'all' && !past) || nOn(F) || $('fx-q').value || sel.lg.size || sel.region.size || sel.day.size || sel.scout.size;
-  $('fx-status').innerHTML = `<span>Showing <b>${rows.length}</b> of ${total} games${hidden ? `, <b>${hidden}</b> hidden by filters` : ''}</span>`
+  $('fx-status').innerHTML = `<span>Showing <b>${rows.length}</b> of ${total} games${hidden ? `, <b>${hidden}</b> hidden by filters` : ''}${notCov ? `, <b>${notCov}</b> not covered hidden` : ''}</span>`
     + (filtered ? '<button type="button" class="fx-link" id="fx-clear">Clear filters</button>' : '');
   // the Excel covers exactly what is shown: these games, and (with a player filter on) these players
   const pids = !past && rows.length && rows[0].on ? [...new Set(rows.flatMap(r => r.match.map(p => p.id)))].join(',') : '';
   $('fx-xl').href = `/api/fixtures/xlsx?win=${win}&keys=${encodeURIComponent(rows.map(r => r.g.key).join(','))}`
     + (pids ? `&pids=${encodeURIComponent(pids)}` : '') + `&f=${encodeURIComponent(filterWords(F))}`;
-  // Past 3 weeks: By game or By scout (who went where); By player is for coming games
+  // Past games: By game or By scout (who went where); By player is for coming games
   $('fx-by').querySelector('[data-b="player"]').hidden = past;
   if (by === 'player' && !past) return drawPlayers(rows);
   if (by === 'scout') return drawScouts(rows);
@@ -353,7 +374,7 @@ function gameBody(r) {
   }
   return h;
 }
-// Past 3 weeks (owner 2026-11-27, option A): who covered each game, and who stood out in it --
+// Past games (owner 2026-11-27, option A): who covered each game, and who stood out in it --
 // players with a Top game (club Overall better than 80% of games at his position, 20+ min).
 // Owner 2026-12-04: no missed-player label -- a standout with no scout report at all says "Never scouted"
 // (the same as the Never scouted filter). Who reported whom at a game is listed By scout.
@@ -411,7 +432,7 @@ function drawPlayers(rows) {
   }).join('')}</tbody></table></div>`;
 }
 
-const scoutLabel = v => v === ANY ? (win === 'past' ? 'Any covered' : 'Any assigned') : v === NOT_ASSIGNED ? (win === 'past' ? 'Not covered' : 'Not assigned') : v;
+const scoutLabel = v => v === ANY ? (isPast(win) ? 'Any covered' : 'Any assigned') : v === NOT_ASSIGNED ? (isPast(win) ? 'Not covered' : 'Not assigned') : v;
 // a game's scouts: the one assigned, and (past games) everyone who filed a report at it
 const scoutsOf = g => [...new Set([g.scout, ...(g.covered || []).map(c => c.name)].filter(Boolean))];
 // Scouts filter: every scout in this window, then "Not assigned" (past: "Not covered")
@@ -437,12 +458,16 @@ const playerOf = pid => pid != null && D.players[String(pid)] ? {...D.players[St
 function scoutPastBody(r, scout) {
   const g = r.g, mine = (g.reports || []).filter(x => x.s === scout);
   let h = `<div class="fx-sub">His reports from this game (${mine.length})</div>`;
-  h += mine.length ? '<table class="fx-ps"><colgroup><col class="c-p"><col class="c-ov"><col class="c-num"><col class="c-in"><col></colgroup>'
-    + '<thead><tr><th>Player</th><th>Verdict</th><th>Overall</th><th>In this game</th><th></th></tr></thead><tbody>'
+  // owner 2026-12-07 (N65): Grade, Season Overall, Game Overall, and the full report one click away
+  h += mine.length ? '<table class="fx-ps fx-his"><colgroup><col class="c-p"><col class="c-v"><col class="c-gr"><col class="c-num"><col class="c-num"><col class="c-open"></colgroup>'
+    + '<thead><tr><th>Player</th><th>Verdict</th><th>Grade</th><th>Season Overall</th><th>Game Overall</th><th></th></tr></thead><tbody>'
     + mine.map(x => { const p = playerOf(x.pid);
         return `<tr><td class="fx-nm">${p ? `<a href="${href(p)}" class="fx-pl"><b>${esc(p.n)}</b></a><div>${esc(club(sqName(p.sq)))} · ${esc(p.pos || '—')}</div>` : `<b>${esc(x.p || '—')}</b>`}</td>`
-          + `<td><b>${esc(x.v || '—')}</b></td><td class="num">${p ? ovCell(p) : NOT_LINKED}</td>`
-          + `<td class="num" data-tip="This game: better than this % of games at his position (20+ min)">${p ? pctCell((g.gp || {})[String(x.pid)]) : NOT_LINKED}</td><td></td></tr>`; }).join('')
+          + `<td><b>${esc(x.v || '—')}</b></td>`
+          + `<td>${x.grade ? `<span class="fx-gr ${esc(x.grade)}">${esc(x.grade)}</span>` : '<span class="note">—</span>'}</td>`
+          + `<td class="num">${p ? ovCell(p) : NOT_LINKED}</td>`
+          + `<td class="num" data-tip="This game: better than this % of games at his position (20+ min)">${p ? pctCell((g.gp || {})[String(x.pid)]) : NOT_LINKED}</td>`
+          + `<td class="fx-opn">${x.sid ? `<a class="btn" href="/scout-reports?open=${encodeURIComponent(x.sid)}">Open report</a>` : ''}</td></tr>`; }).join('')
     + '</tbody></table>'
     : `<p class="note">${(g.reports || []).length ? 'No report from him at this game.' : 'No report from this game yet.'}</p>`;
   const rest = r.match.filter(p => !reportedAt(p, g));
@@ -453,7 +478,7 @@ function drawScouts(rows) {
   if (!rows.length) { $('fx-list').innerHTML = '<p class="note">No games match. Clear a filter to see more.</p>'; return; }
   const groups = {};
   for (const r of rows) { const ns = scoutsOf(r.g); for (const n of (ns.length ? ns : [NOT_ASSIGNED])) (groups[n] ||= []).push(r); }
-  const past = win === 'past';
+  const past = isPast(win);
   const keys = Object.keys(groups).filter(k => k !== NOT_ASSIGNED).sort().concat(groups[NOT_ASSIGNED] ? [NOT_ASSIGNED] : []);
   $('fx-list').innerHTML = keys.map(k => {
     const rs = groups[k].sort((a, b) => past ? when(b.g.at) - when(a.g.at) : when(a.g.at) - when(b.g.at));
@@ -507,7 +532,7 @@ async function load(fresh = false, quiet = false) {
   if (quiet) { fillSelects(); draw(); return; }   // after a save: keep open games open, no Loading…
   open.clear(); showAll.clear();
   fillSelects();
-  if (win !== 'past') { const r = gamesFor(filt()).sort((a, b) => b.match.length - a.match.length)[0]; if (r) open.add(r.g.key); }
+  if (!isPast(win)) { const r = gamesFor(filt()).sort((a, b) => b.match.length - a.match.length)[0]; if (r) open.add(r.g.key); }
   draw();
 }
 
@@ -658,8 +683,13 @@ $('fx-msg').addEventListener('click', e => { if (e.target.closest('.fx-msg-x')) 
 $('fx-tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; draw(); } });
 $('fx-ps').addEventListener('change', () => { planScout = $('fx-ps').value; draw(); });
 $('fx-views').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { view = b.dataset.v; draw(); } });
-$('fx-win').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; win = b.dataset.w;
-  for (const x of $('fx-win').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); sel.day.clear(); load(); });
+$('fx-win').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  const w = isPast(b.dataset.w) ? (isPast(win) ? win : pastWin) : b.dataset.w;   // Past games: the last days chosen
+  if (w === win) return;
+  win = w; winButtons(); sel.day.clear(); load(); });
+$('fx-days').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.d === win) return;
+  win = pastWin = b.dataset.d; winButtons(); sel.day.clear(); load(); });
+$('fx-cov').addEventListener('click', () => { covOnly = !covOnly; draw(); });
 $('fx-by').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; by = b.dataset.b;
   for (const x of $('fx-by').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); draw(); });
 $('fx-filters').addEventListener('input', e => { if (e.target.closest('#fx-more,#fx-q')) draw(); });

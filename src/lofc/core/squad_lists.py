@@ -30,7 +30,6 @@ CONTRACT = {"Any": None, "Under 6 months": 6, "Under 12 months": 12}
 LOAN = ["Any", "On loan", "Not on loan"]
 FOOT = ["Any", "Left", "Right"]
 MAX_AGE = 40
-STALE_DAYS = 30
 DASH = "—"
 
 TM_ONLY = "TM only, no minutes"
@@ -213,9 +212,10 @@ def build_rows(src: Sources, today: datetime.date | None = None) -> pd.DataFrame
         else:
             text = f"At {r.l_club_name}" + ("" if _blank(r.l_parent_club)
                                             else f" from {r.l_parent_club}")
-        return text + ("" if _blank(r.l_loan_ends) else f" · until {_month(r.l_loan_ends)}")
+        return text      # the end date is its own column (owner 2026-12-07, N40: it was cut off)
 
     rows["loan_text"] = [loan_text(r) for r in rows.itertuples()]
+    rows["loan_ends"] = pd.to_datetime(rows["l_loan_ends"].where(rows["on_loan"]), errors="coerce")
 
     # --- markers ------------------------------------------------------------------------
     now = (_unique_lookup(src.current.assign(player_id=_ids(src.current["player_id"])),
@@ -275,7 +275,7 @@ def build_rows(src: Sources, today: datetime.date | None = None) -> pd.DataFrame
     keep = ["view", "league", "competition_id", "club", "club_has_tm", "player_id",
             "tm_player_id", "player", "position", "age", "minutes", "in_impect", "in_tm",
             "rating", "rating_note", "rating_tag", "rating_comp", "has_card", "contract_until",
-            "months_left", "on_loan", "loan_text", "marks", "season_id", "foot"]
+            "months_left", "on_loan", "loan_text", "loan_ends", "marks", "season_id", "foot"]
     return rows[keep].reset_index(drop=True)
 
 
@@ -337,6 +337,8 @@ def _sort_key(frame: pd.DataFrame, key: str) -> pd.Series:
                              errors="coerce")
     if key == "Contract to":
         return pd.to_datetime(frame["contract_until"], errors="coerce")
+    if key == "Loan ends":
+        return pd.to_datetime(frame["loan_ends"], errors="coerce")
     col = {"Player": "player", "Position": "position", "Loan": "loan_text", "Club": "club",
            "League": "league"}[key]
     return frame[col].map(lambda v: None if _blank(v) else fold(str(v)))
@@ -428,7 +430,7 @@ def page_columns(league, club, view, tm_in_scope, rating_ok, season_name="") -> 
              col("Minutes", minutes, "num", help=HELP[minutes]),
              col("Rating", f"Rating {season_name}".strip(), "rating", rating_ok, HELP["Rating"])]
     if tm_in_scope:
-        cols += [col("Contract to", kind="tm"), col("Loan", kind="tm")]
+        cols += [col("Contract to", kind="tm"), col("Loan", kind="tm"), col("Loan ends", kind="tm")]
     return cols
 
 
@@ -449,6 +451,8 @@ def _cell(key: str, r) -> object:
         return DASH if _blank(r.age) else str(int(r.age))
     if key == "Contract to":
         return DASH if _blank(r.contract_until) else _month(r.contract_until)
+    if key == "Loan ends":
+        return DASH if _blank(r.loan_ends) else _month(r.loan_ends)
     value = {"League": r.league, "Club": r.club, "Position": r.position,
              "Loan": r.loan_text}[key]
     return DASH if _blank(value) else str(value)
@@ -491,29 +495,21 @@ def links(view: PageView, targets: dict) -> tuple[list, list]:
     return hrefs, messages
 
 
-def date_line(impect, contracts, loans, today, tm_in_scope) -> list[dict]:
-    """"Minutes: Impect 9 Nov · Contracts & loans: Transfermarkt 7 Sep (70 days)", as parts;
-    a Transfermarkt part older than STALE_DAYS is marked stale (amber)."""
-    def tm(label, d):
-        days = (today - d).days
-        return {"t": f"{label}: Transfermarkt {_day(d)} ({days} day{'' if days == 1 else 's'})",
-                "stale": days > STALE_DAYS}
-    parts = [{"t": f"Minutes: Impect {_day(impect) if impect else DASH}", "stale": False}]
+def date_line(impect, contracts, loans, today, tm_in_scope) -> str:
+    """"Data as of: Impect 9 Nov · Transfermarkt 7 Sep" -- one quiet line, no colour however
+    old (owner 2026-12-07, N40). Contracts and loans scraped on different days name both."""
+    first = f"Data as of: Impect {_day(impect) if impect else DASH}"
     if not tm_in_scope or not (contracts or loans):
-        return parts + [{"t": NO_TM, "stale": False}]
+        return f"{first} · {NO_TM}"
     if contracts and loans and contracts != loans:
-        return parts + [tm("Contracts", contracts), tm("Loans", loans)]
-    return parts + [tm("Contracts & loans", contracts or loans)]
+        return f"{first} · Transfermarkt contracts {_day(contracts)}, loans {_day(loans)}"
+    return f"{first} · Transfermarkt {_day(contracts or loans)}"
 
 
 def export_filename(league: str, club: str, view: str) -> str:
     name = club if club != ALL else league
     suffix = "" if view == "squad" else f"_loans_{view}"
     return f"lofc_squads_{name.lower().replace(' ', '_')}{suffix}.csv"
-
-
-def is_stale(d, today) -> bool:
-    return d is not None and (today - d).days > STALE_DAYS
 
 
 # --- loaders (SQL); the web API caches them --------------------------------------------------

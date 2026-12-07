@@ -402,7 +402,8 @@ def test_generate_report_button_opens_the_report_for_this_player():
     html = (root / "templates" / "card.html").read_text()
     js = (root / "static" / "js" / "card.js").read_text()
     assert 'id="h-report"' in html and ">Generate report</a>" in html
-    assert "$('h-report').href = `/report?player=${root.dataset.player}&competition=${root.dataset.competition}&season=${root.dataset.season}`" in js
+    assert "`/report?player=${root.dataset.player}&competition=${root.dataset.competition}&season=${root.dataset.season}`" in js
+    assert "$('h-report').href = reportHref();" in js          # + the way back (owner 2026-12-07)
 
 
 def test_player_page_redesign_plate_ratings_lists_strips_and_impect_rows(fake):

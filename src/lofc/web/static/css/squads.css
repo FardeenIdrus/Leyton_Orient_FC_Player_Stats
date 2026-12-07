@@ -1,28 +1,28 @@
 /* Squads & loans page only: what app.css and players.css (shared controls) do not cover. */
 #v-squads .filters{margin:12px 0 8px}
-#v-squads .fl{gap:12px 14px}
-#v-squads .fl+.fl{margin-top:10px}
-/* Every field grows so both rows fill the bar's width (owner 2026-11-20: no empty right half). */
-#v-squads .fl .f{flex:1 1 150px;min-width:150px}
-#v-squads .f-league{flex-grow:1.2}
-#v-squads .f-club{flex-grow:1.4}
-#v-squads .f-player{flex-grow:1.6}
-#v-squads .f-view{flex:0 0 auto}
-#v-squads .f-range{flex-grow:1.4;min-width:200px}
+/* Both filter rows on one five-column grid (owner 2026-12-07, N40): every box lines up, all
+   36 px high; View takes two columns. */
+#v-squads .sq-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 16px;align-items:end}
+#v-squads .sq-grid+.sq-grid{margin-top:14px}
+#v-squads .sq-grid .f{min-width:0;gap:6px}
+#v-squads .sq-grid .f>label{line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#v-squads .sq-grid .ctl{height:36px;box-sizing:border-box;width:100%}
+#v-squads .sq-grid .pair{height:36px}
+#v-squads .f-view{grid-column:span 2}
+#v-squads .seg{height:36px;box-sizing:border-box}
+@media (max-width:1100px){#v-squads .sq-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#v-squads .f-view{grid-column:span 2}}
 #v-squads .seg{flex-wrap:wrap}
 #v-squads .seg button{font:inherit;font-size:13.5px;padding:7px 12px;border:0;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
 #v-squads .seg button+button{border-left:1px solid #CDD1D7}
 #v-squads .seg button.on{background:var(--ink);color:#fff}
 #v-squads .seg button:focus-visible{outline:2px solid var(--orient);outline-offset:-2px}
-#sq-asof{margin:0 0 10px}
-#sq-asof .stale,#v-squads td.stale{color:#9A5B00}
-#sq-asof .stale{background:#FFF4DC;border-radius:4px;padding:1px 5px}
-#v-squads td.stale{background:#FFF8E8}
 #v-squads .tiles{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}
 .sq-head{display:flex;justify-content:space-between;align-items:center;gap:16px}
 #sq-click{flex:1;min-width:0}
+.sq-asof{font-size:13px;color:var(--muted);white-space:nowrap}
 #sq-click .info{margin:0}
-#tw{max-height:calc(100vh - 330px);min-height:360px;margin-top:10px}
+/* short lists fit their rows; long lists scroll (owner 2026-12-07, N40) */
+#tw{max-height:calc(100vh - 330px);margin-top:10px}
 #v-squads table{border-collapse:separate;border-spacing:0}
 #v-squads th{z-index:2;padding:8px 7px}
 #v-squads th button,#v-squads th .nosort{font:inherit;font-weight:600;font-size:12.5px;color:var(--muted);background:none;border:0;padding:0;white-space:nowrap}

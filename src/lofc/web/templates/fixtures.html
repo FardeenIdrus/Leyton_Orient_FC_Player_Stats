@@ -13,7 +13,7 @@
       <div class="fx-seg" role="group" aria-label="Games" id="fx-win">
         <button type="button" data-w="7" aria-pressed="true">Next 7 days</button>
         <button type="button" data-w="14" aria-pressed="false">Next 14 days</button>
-        <button type="button" data-w="past" aria-pressed="false">Past 3 weeks</button>
+        <button type="button" data-w="past7" aria-pressed="false">Past games</button>
       </div>
       <button type="button" class="btn" id="fx-add-open">+ Add a game</button>
     </div>
@@ -106,8 +106,19 @@
   </div>
 
   <div class="fx-listbar" id="fx-listbar">
-    <div class="fx-status" id="fx-status"></div>
+    <div class="fx-statusbar">
+      <!-- owner 2026-12-07 (N65): how far back Past games go -->
+      <div class="fx-seg sm" role="group" aria-label="How far back" id="fx-days" hidden>
+        <button type="button" data-d="past7" aria-pressed="true">7 days</button>
+        <button type="button" data-d="past14" aria-pressed="false">14 days</button>
+        <button type="button" data-d="past" aria-pressed="false">21 days</button>
+      </div>
+      <div class="fx-status" id="fx-status"></div>
+    </div>
     <div class="fx-listctl">
+      <!-- owner 2026-12-07 (N65): By scout, past games -- only the games a scout covered (off by default:
+           not-covered games are never hidden without asking) -->
+      <button type="button" class="switch fx-cov" id="fx-cov" role="switch" aria-checked="false" hidden><i></i>Covered only</button>
       <div class="fx-seg sm" role="group" aria-label="Show" id="fx-by">
         <button type="button" data-b="game" aria-pressed="true">By game</button>
         <button type="button" data-b="player" aria-pressed="false">By player</button>

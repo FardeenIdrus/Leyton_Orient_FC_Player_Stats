@@ -38,8 +38,9 @@ def test_figures_verdicts_and_late_reports():
 
 
 def test_highlighted_is_one_card_per_player_with_his_best_grade():
-    b = home.previous(_reps(), {"7": {"ov": 3.41, "pos": "Winger"}}, {("2026-11-29", 7): 88}, [],
-                      D(2026, 11, 27), D(2026, 12, 3))
+    fx = [{"key": "m:1", "d": "2026-11-29", "h": "Bolton Wanderers", "a": "Wigan Athletic", "hg": 2, "ag": 1}]
+    b = home.previous(_reps(), {"7": {"ov": 3.41, "pos": "Winger"}}, {("m:1", 7): 88}, [],
+                      D(2026, 11, 27), D(2026, 12, 3), fixtures=fx)
     assert len(b["highlighted"]) == 1
     h = b["highlighted"][0]
     assert (h["n"], h["g"], h["signs"], h["ov"], h["gm"], h["pos"]) == ("Jack Fletcher", "A", 2, 3.41, 88, "Winger")
@@ -106,7 +107,7 @@ def test_each_covered_game_is_linked_to_its_match_for_the_day_view():
           {"pid": 3, "n": "Old", "pos": "Winger", "lg": "League One", "pct": 99, "d": "2026-11-20",
            "h": "G", "a": "H", "key": "m:9"}]
     P = {"7": {"ov": 3.41, "pos": "Winger"}, "8": {"ov": 2.9, "pos": "Centre Back"}}
-    b = home.previous(_reps(), P, {("2026-11-29", 7): 88}, st, D(2026, 11, 27), D(2026, 12, 3), fixtures=fixtures)
+    b = home.previous(_reps(), P, {("m:1", 7): 88}, st, D(2026, 11, 27), D(2026, 12, 3), fixtures=fixtures)
     bw = [g for g in b["games"] if g["h"] == "Bolton"]
     assert {g["key"] for g in bw} == {"m:1"} and {g["sc"] for g in bw} == {"2 : 1"}
     hull = [g for g in b["games"] if g["h"] == "Hull"][0]
@@ -120,3 +121,21 @@ def test_each_covered_game_is_linked_to_its_match_for_the_day_view():
 def test_without_fixtures_games_carry_no_match():
     b = home.previous(_reps(), {}, {}, [], D(2026, 11, 27), D(2026, 12, 3))
     assert all(g["key"] is None and g["sc"] is None for g in b["games"]) and b["day_stand"] == []
+
+
+def test_game_overall_is_found_through_the_match_even_when_the_report_date_is_a_day_off():
+    """Owner 2026-12-07: St. Johnstone v St. Mirren was played on 2 Dec; the scout's reports say
+    1 Dec. The game was linked (a day either side) but Game Overall looked for the report's exact
+    date, so the whole game was blank. Game Overall now comes through the linked match."""
+    reps = _reps()
+    reps.loc[reps["submission_id"] == "s1", "fixture_date"] = D(2026, 11, 28)      # a day early
+    fx = [{"key": "m:1", "d": "2026-11-29", "h": "Bolton Wanderers", "a": "Wigan Athletic", "hg": 2, "ag": 1}]
+    b = home.previous(reps, {"7": {"ov": 3.41, "pos": "Winger"}}, {("m:1", 7): 88, ("m:1", 8): 40}, [],
+                      D(2026, 11, 27), D(2026, 12, 3), fixtures=fx)
+    joe = {(g["d"], g["s"]): g for g in b["games"] if g["h"] == "Bolton"}
+    assert joe[("2026-11-28", "Joe Austin")]["key"] == "m:1"
+    assert joe[("2026-11-28", "Joe Austin")]["ps"][0]["gm"] == 88                    # was None
+    assert joe[("2026-11-29", "Joe Austin")]["ps"][0]["gm"] == 40
+    # no match linked: no Game Overall (never a guess)
+    assert all(p["gm"] is None for g in home.previous(reps, {}, {("m:1", 7): 88}, [], D(2026, 11, 27),
+                                                      D(2026, 12, 3))["games"] for p in g["ps"])

@@ -335,3 +335,20 @@ def test_report_form_says_how_our_availability_is_worked_out():
     assert R.avail_line(NS(availability=None, matches_missed=0, club_games=None), 319, d) == \
         "Injuries from Transfermarkt, 7 Dec 2026."
     assert R.avail_line(NS(availability=None, matches_missed=0, club_games=None), 319, None) is None
+
+
+def test_report_opened_from_a_player_page_has_a_way_back():
+    """Owner 2026-12-07: Generate report on a player page left no way back to him. The button
+    passes the page it came from; the report shows "← Back to <player>" (only a /player/ path
+    on this site is followed)."""
+    from pathlib import Path
+    import lofc.web
+    root = Path(lofc.web.__file__).parent
+    card = (root / "static" / "js" / "card.js").read_text()
+    js = (root / "static" / "js" / "report.js").read_text()
+    html = (root / "templates" / "report.html").read_text()
+    assert "back=${encodeURIComponent(location.pathname + location.search)}" in card
+    assert 'id="back"' in html and 'class="back"' in html
+    assert "/^\\/player\\/(\\d+)\\//" in js and "← Back to " in js
+    css = (root / "static" / "css" / "report.css").read_text()
+    assert ".back{" in css

@@ -186,3 +186,8 @@ p.rp-crit{display:block;margin:0}
   .rp-bar .l{font-size:16px}
   .rp-srow>b{font-size:16px}
 }
+
+/* the way back to the player page (owner 2026-12-07) */
+#v-report .back{font-size:14px;color:var(--muted);text-decoration:none;display:inline-block;margin-bottom:6px}
+#v-report .back:hover{color:var(--ink);text-decoration:underline}
+#v-report .back[hidden]{display:none}

@@ -285,6 +285,10 @@ def reports_by_day(reports: pd.DataFrame) -> dict:
     return out
 
 
+def _txt(v):
+    return None if v is None or (not isinstance(v, str) and pd.isna(v)) else str(v)
+
+
 def reports_at(reports, at, home: str, away: str) -> list:
     """The scout reports filed at one played game: same date (a day either side, for a late
     kick-off entered as the next day) and both clubs. `reports` is the reports table or, faster
@@ -299,7 +303,10 @@ def reports_at(reports, at, home: str, away: str) -> list:
             if same_team(x.get("home_team"), home) and same_team(x.get("away_team"), away):
                 pid = x.get("player_id")
                 out.append({"p": x.get("player_name"), "v": x.get("verdict"), "s": x.get("scout"),
-                            "pid": None if pid is None or pd.isna(pid) else int(pid)})
+                            "pid": None if pid is None or pd.isna(pid) else int(pid),
+                            # owner 2026-12-07 (N65): open the full report; its grade; Live / Video
+                            "sid": _txt(x.get("submission_id")), "grade": _txt(x.get("grade")),
+                            "how": _txt(x.get("observation"))})
     return out
 
 

@@ -7,7 +7,11 @@ const $ = id => document.getElementById(id);
 const root = $('v-card');
 const KEY = `${root.dataset.player}/${root.dataset.competition}/${root.dataset.season}`;
 // owner 2026-12-04 (N49): straight to his report, generated -- the Report page reads the address
-$('h-report').href = `/report?player=${root.dataset.player}&competition=${root.dataset.competition}&season=${root.dataset.season}`;
+// owner 2026-12-07: the report links back to this page (set on click: the page's state may have changed)
+const reportHref = () => `/report?player=${root.dataset.player}&competition=${root.dataset.competition}&season=${root.dataset.season}`
+  + `&back=${encodeURIComponent(location.pathname + location.search)}`;
+$('h-report').href = reportHref();
+$('h-report').addEventListener('click', () => { $('h-report').href = reportHref(); });
 const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const show = (id, on) => { $(id).hidden = !on; };
 const INK = '#15171C', ORIENT = '#1F5FA8';

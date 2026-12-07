@@ -35,8 +35,14 @@ const seasonName = id => {
 };
 const tip = t => t ? ` title="${esc(t)}"` : '';
 
+// The way back to the player page the report was opened from (owner 2026-12-07). Only a
+// /player/ path on this site is followed; it is named once that player's report is drawn.
+const BACK = (() => { const b = readState().back || ''; const m = b.match(/^\/player\/(\d+)\//); return m ? {href: b, pid: m[1]} : null; })();
+if (BACK) { $('back').href = BACK.href; $('back').hidden = false; }
+
 // ---- drawing ----------------------------------------------------------------------------
 function drawHead(v) {
+  if (BACK && !scope && String(cur.player) === BACK.pid) document.getElementById('back').textContent = `← Back to ${v.name}`;
   $('h-sub').textContent = `${v.position} · ${v.league} · ${seasonName(cur.season)}`;
   $('h-name').textContent = v.name;
   $('h-club').textContent = v.club;

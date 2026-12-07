@@ -4,6 +4,7 @@ tests/test_web_squads_parity.py."""
 import datetime as dt
 import io
 import json
+import pathlib
 import re
 
 import pandas as pd
@@ -60,13 +61,11 @@ def test_opens_on_leyton_orient(fake):
     assert p["state"]["league"] == "League One" and p["state"]["club"] == "Leyton Orient"
     assert p["title"] == "Squads, contracts and loans"
     assert [c["label"] for c in p["columns"]] == [
-        "Player", "Position", "Age", "Minutes", "Rating 2026/27", "Contract to", "Loan"]
+        "Player", "Position", "Age", "Minutes", "Rating 2026/27", "Contract to", "Loan", "Loan ends"]
     assert p["tiles"] == [{"label": "Players", "value": "5"}, {"label": "Played", "value": "3"},
                           {"label": "Loans in", "value": "1"}, {"label": "Loans out", "value": "1"}]
-    assert p["asof"] == [{"t": "Minutes: Impect 9 Nov", "stale": False},
-                         {"t": "Contracts: Transfermarkt 7 Sep (70 days)", "stale": True},
-                         {"t": "Loans: Transfermarkt 18 Sep (59 days)", "stale": True}]
-    assert p["stale"] is True
+    assert p["asof"] == "Data as of: Impect 9 Nov · Transfermarkt contracts 7 Sep, loans 18 Sep"
+    assert "stale" not in p                                     # N40: no amber, however old
     names = [r[0]["t"] for r in p["rows"]]
     assert names[:2] == ["Eight Forward", "One Mover"]
     two = names.index("Two Registered")
@@ -89,7 +88,7 @@ def test_all_leagues_and_a_club_with_no_transfermarkt_data(fake):
     p = c.get("/api/squads", params={"league": "Scottish Premiership",
                                      "club": "Celtic Glasgow"}).json()
     assert "Contract to" not in [x["key"] for x in p["columns"]]
-    assert p["asof"][-1] == {"t": "No Transfermarkt data", "stale": False}
+    assert p["asof"].endswith("· No Transfermarkt data")
 
 
 def test_rating_sort_is_refused_across_leagues(fake):
@@ -132,7 +131,7 @@ def test_csv_is_the_table_on_screen(fake):
     assert 'filename="lofc_squads_leyton_orient.csv"' in r.headers["content-disposition"]
     t = pd.read_csv(io.BytesIO(r.content), dtype=str, keep_default_na=False)
     assert list(t.columns) == ["Player", "Position", "Age", "Minutes", "Rating 2026/27",
-                               "Contract to", "Loan", "Note"]
+                               "Contract to", "Loan", "Loan ends", "Note"]
     p = _client().get("/api/squads", params={"league": "League One",
                                              "club": "Leyton Orient"}).json()
     assert t["Player"].tolist() == [r[0]["t"] for r in p["rows"]]
@@ -162,3 +161,29 @@ def test_club_box_searches_every_league_and_view_buttons_are_equal():
     assert 'id="f-club"' in html and 'role="combobox"' in html and 'id="club-results"' in html
     assert "o.all_clubs" in js and "st.league = " in js[js.index("function pickClub"):]
     assert "#v-squads .seg button{flex:1 1 0" in css
+
+
+def test_loan_ends_is_its_own_column_and_sorts_by_date(fake):
+    """Owner 2026-12-07 (N40): "From Tottenham Hotspur U21 · u..." was cut off; Loan and Loan
+    ends are two columns."""
+    p = _client().get("/api/squads", params={"league": "League One", "club": "Leyton Orient",
+                                             "view": "in", "sort": "Loan ends", "dir": "asc"}).json()
+    keys = [c["key"] for c in p["columns"]]
+    row = p["rows"][0]
+    assert row[keys.index("Loan")] == "From Coventry City" and row[keys.index("Loan ends")] == "May 2027"
+
+
+def test_squads_page_redesign_no_amber_aligned_filters_date_by_download():
+    """Owner 2026-12-07 (N40, mockup approved): no amber stale styling; the filters on one
+    five-column grid; "Data as of" beside the Download button; short lists fit their rows."""
+    import lofc.web
+    root = pathlib.Path(lofc.web.__file__).parent
+    css = (root / "static" / "css" / "squads.css").read_text()
+    js = (root / "static" / "js" / "squads.js").read_text()
+    html = (root / "templates" / "squads.html").read_text()
+    for t in ("stale", "FFF4DC", "FFF8E8", "9A5B00"):
+        assert t not in css and t not in js, t
+    assert "grid-template-columns:repeat(5,minmax(0,1fr))" in css and 'class="sq-grid"' in html
+    head = html.split('<div class="sq-head">')[1].split("</div>")[0]
+    assert 'id="sq-asof"' in head
+    assert "min-height:360px" not in css

@@ -107,7 +107,7 @@ def test_orient_ratings_are_the_stored_league_one_composites(env):
 def test_orient_contracts_and_loans_come_from_transfermarkt(env):
     c, engine, cur = env
     p, rows = _get(c)
-    assert p["asof"][1]["t"].startswith(("Contracts & loans: Transfermarkt", "Contracts: Transfermarkt"))
+    assert "· Transfermarkt " in p["asof"]                     # N40: one "Data as of" line
     loans_out = pd.read_sql("SELECT player_name FROM player_loans WHERE season_id = %(s)s "
                             "AND parent_club = 'Leyton Orient'", engine, params={"s": cur})
     loans_in = pd.read_sql("SELECT player_name FROM player_loans WHERE season_id = %(s)s "
@@ -137,7 +137,7 @@ def test_a_club_in_a_league_with_no_transfermarkt_data(env):
     p, rows = _get(c, league=league, club=club["team_name"])
     assert p["state"]["club"] == club["team_name"]
     assert "Contract to" not in [x["key"] for x in p["columns"]]
-    assert p["asof"][-1]["t"] == "No Transfermarkt data"
+    assert p["asof"].endswith("· No Transfermarkt data")
     mins = _minutes(engine, cur, club["team_name"])
     assert len(rows) == len(mins)
     assert sorted(r["Minutes"] for r in rows) == sorted(_half_up(m) for m in mins["minutes"])

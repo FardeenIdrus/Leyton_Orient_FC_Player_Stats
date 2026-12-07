@@ -134,7 +134,7 @@ def test_a_club_with_no_transfermarkt_data_marks_nobody_and_hides_its_columns(ro
     assert _by_player(v).loc["Seven Celtic", "marks"] == []
     assert v.tm_in_scope is False
     keys = [c["key"] for c in v.columns]
-    assert "Contract to" not in keys and "Loan" not in keys
+    assert "Contract to" not in keys and "Loan" not in keys and "Loan ends" not in keys
 
 
 def test_jack_currie_reads_now_at_oxford_united_wherever_else_he_is_listed():
@@ -160,16 +160,18 @@ def test_contract_and_loan_are_joined_by_player(rows):
 def test_loans_in_and_out_views(rows):
     inn = _by_player(_page(rows, view="in"))
     assert list(inn.index) == ["Four Loanee"]
-    assert inn.loc["Four Loanee", "loan_text"] == "From Coventry City · until May 2027"
+    # owner 2026-12-07 (N40): the loan and its end date are two columns (the text was cut off)
+    assert inn.loc["Four Loanee", "loan_text"] == "From Coventry City"
+    assert inn.loc["Four Loanee", "loan_ends"] == pd.Timestamp("2027-05-31")
     assert inn.loc["Four Loanee", "minutes"] == 0
     out = _by_player(_page(rows, view="out"))
     assert list(out.index) == ["Five Out"]
     # minutes AT THE LOAN CLUB, from Impect, through the club-name list
     assert out.loc["Five Out", "minutes"] == pytest.approx(200.4)
-    assert out.loc["Five Out", "loan_text"] == "To Reading FC · until May 2027"
+    assert out.loc["Five Out", "loan_text"] == "To Reading FC"
     # and the loanee's row at Reading says where he is from
     reading = _by_player(_page(rows, club="FC Reading"))
-    assert reading.loc["Five Out", "loan_text"] == "From Leyton Orient · until May 2027"
+    assert reading.loc["Five Out", "loan_text"] == "From Leyton Orient"
 
 
 def test_rating_is_his_own_league_only_with_the_pool_rules(rows):
@@ -252,18 +254,17 @@ def test_tiles_count_each_view(rows):
 
 
 # --- the data-date line -----------------------------------------------------------------
-def test_the_date_line_names_both_sources_and_marks_stale_transfermarkt():
+def test_the_date_line_is_one_quiet_data_as_of_line():
+    """Owner 2026-12-07 (N40): one line, "Data as of", no amber however old."""
     sep7, sep18 = dt.date(2026, 9, 7), dt.date(2026, 9, 18)
-    assert Q.date_line(dt.date(2026, 11, 9), sep7, sep7, TODAY, True) == [
-        {"t": "Minutes: Impect 9 Nov", "stale": False},
-        {"t": "Contracts & loans: Transfermarkt 7 Sep (70 days)", "stale": True}]
-    assert Q.date_line(dt.date(2026, 11, 9), sep7, sep18, TODAY, True)[1:] == [
-        {"t": "Contracts: Transfermarkt 7 Sep (70 days)", "stale": True},
-        {"t": "Loans: Transfermarkt 18 Sep (59 days)", "stale": True}]
-    assert Q.date_line(dt.date(2026, 11, 9), TODAY - dt.timedelta(days=30), None, TODAY, True)[1] \
-        == {"t": "Contracts & loans: Transfermarkt 17 Oct (30 days)", "stale": False}
-    assert Q.date_line(None, sep7, sep7, TODAY, False) == [
-        {"t": "Minutes: Impect —", "stale": False}, {"t": "No Transfermarkt data", "stale": False}]
+    assert Q.date_line(dt.date(2026, 11, 9), sep7, sep7, TODAY, True) == \
+        "Data as of: Impect 9 Nov · Transfermarkt 7 Sep"
+    assert Q.date_line(dt.date(2026, 11, 9), sep7, sep18, TODAY, True) == \
+        "Data as of: Impect 9 Nov · Transfermarkt contracts 7 Sep, loans 18 Sep"
+    assert Q.date_line(dt.date(2026, 11, 9), sep7, None, TODAY, True) == \
+        "Data as of: Impect 9 Nov · Transfermarkt 7 Sep"
+    assert Q.date_line(None, sep7, sep7, TODAY, False) == "Data as of: Impect — · No Transfermarkt data"
+    assert not hasattr(Q, "is_stale") and not hasattr(Q, "STALE_DAYS")
 
 
 # --- the CSV is the table on screen -----------------------------------------------------

@@ -2,7 +2,8 @@
 and why. Every fact comes from `lofc.core.fixtures`; nothing here feeds the ranking (P11).
 
     GET  /fixtures                                    page shell
-    GET  /api/fixtures?win=7|14|past                  games, their players and why, assignments
+    GET  /api/fixtures?win=7|14|past7|past14|past     games, their players and why, assignments
+                                                      (past = the last 21 days)
     GET  /api/fixtures/xlsx?win=..&keys=m:1,x:2       the games shown, as Excel
     POST /api/fixtures/assign      {key, user_id}     head of recruitment / admin (null clears)
     POST /api/fixtures/how         {key, how}         Live / Video for an assigned game (same roles)
@@ -25,7 +26,8 @@ from lofc.core import webcache
 from lofc.web.security import WebUser, current_user, write_user
 
 router = APIRouter()
-WINDOWS = {"7": 7, "14": 14, "past": 21}
+# owner 2026-12-07 (N65): Past games over 7, 14 or 21 days; "past" stays 21 (Home, old links)
+WINDOWS = {"7": 7, "14": 14, "past7": 7, "past14": 14, "past": 21}
 LONDON = "Europe/London"
 CUP_NAMES = {10040: "EFL Cup"}
 
@@ -98,10 +100,24 @@ def _games(season_id: int, start, end) -> pd.DataFrame:
                        _engine(), params={"s": season_id, "a": start, "b": end})
 
 
+def is_past(win: str) -> bool:
+    return win.startswith("past")
+
+
 def _reports() -> pd.DataFrame:
-    return pd.read_sql("SELECT submission_id, player_id, verdict, submitted_at, scout, home_team, away_team, "
+    return pd.read_sql("SELECT submission_id, player_id, verdict, grade, observation, submitted_at, scout, home_team, away_team, "
                        "fixture_date, player_name, club_name, linkable FROM scout_reports WHERE missing_since IS NULL",
                        _engine())
+
+
+def _comments(sids: list[str]) -> dict:
+    """Submission id -> the scout's comments (owner 2026-12-07, N65: the Excel's Reports sheet).
+    Read only for the Excel; the page does not carry them."""
+    from sqlalchemy import bindparam, text
+    q = text("SELECT submission_id, comments FROM scout_reports WHERE submission_id IN :s").bindparams(
+        bindparam("s", expanding=True))
+    with _engine().connect() as c:
+        return {r[0]: r[1] for r in c.execute(q, {"s": list(set(sids))})}
 
 
 def report_scouts(reports: pd.DataFrame) -> list[str]:
@@ -130,10 +146,10 @@ def _int(v):
 
 
 def window(win: str, now: pd.Timestamp):
-    """[start, end) in UTC (naive, as stored) for "7", "14" or "past" (the last 3 weeks)."""
+    """[start, end) in UTC (naive, as stored): the next 7 / 14 days, or the past 7 / 14 / 21."""
     days = WINDOWS.get(win, 7)
     today = now.normalize()
-    return (today - pd.Timedelta(days=days), now) if win == "past" else (now - pd.Timedelta(hours=3), today + pd.Timedelta(days=days + 1))
+    return (today - pd.Timedelta(days=days), now) if is_past(win) else (now - pd.Timedelta(hours=3), today + pd.Timedelta(days=days + 1))
 
 
 def build(win: str, user: WebUser, now: pd.Timestamp | None = None, full: bool = False) -> dict:
@@ -183,7 +199,7 @@ def build(win: str, user: WebUser, now: pd.Timestamp | None = None, full: bool =
                                    for s in sids]
         out_players[pid]["ns"] = False      # a report may be about him: not "Not seen yet"
     stand, scores = {}, {}
-    if win == "past":
+    if is_past(win):
         ids = [int(g["key"][2:]) for g in games if g["key"].startswith("m:")]
         if ids:
             from sqlalchemy import text
@@ -195,7 +211,7 @@ def build(win: str, user: WebUser, now: pd.Timestamp | None = None, full: bool =
     names_by_id = {u["id"]: u["name"] for u in people}
     watches = st.watch_lists(_engine())
     can_assign = auth.can(user.role, "assign_scouts")
-    rep_days = fx.reports_by_day(reports) if win == "past" else {}      # once, not once per game (speed)
+    rep_days = fx.reports_by_day(reports) if is_past(win) else {}      # once, not once per game (speed)
     for g in games:
         a = assigned.get(g["key"]) or {}
         g["assigned"] = a.get("user_id")                       # "Assigned to me"
@@ -203,7 +219,7 @@ def build(win: str, user: WebUser, now: pd.Timestamp | None = None, full: bool =
         g["how"] = a.get("how") if g["scout"] else None         # Live / Video (N47)
         g["watch"] = [str(p) for p in watches.get(g["key"], [])]
         g["region"] = [squads.get(g[k], {}).get("region") for k in ("hs", "as")]
-        if win == "past":
+        if is_past(win):
             g["reports"] = fx.reports_at(rep_days, g["at"], g["home"], g["away"])
             g["covered"] = fx.covered_by(g["reports"])
             g["stand"] = stand.get(int(g["key"][2:]), []) if g["key"].startswith("m:") else []
@@ -331,12 +347,15 @@ def _order(p: dict) -> tuple:
     return (not p.get("watch"), not p.get("pri"), not p.get("dis"), -len(why(p)), -(p.get("ov") or 0))
 
 
-def workbook(data: dict, keys: list[str], pids: set | None = None, filters: str = "") -> bytes:
+def workbook(data: dict, keys: list[str], pids: set | None = None, filters: str = "",
+             comments: dict | None = None) -> bytes:
     """The games shown, as the head of recruitment sends them to scouts (owner 2026-11-27):
     a Games sheet (with the filters used), then one sheet per region -- where the game is
     played, the home club -- each game a shaded row with one row per player under it. With
     filters on (`pids`), only the players they kept, plus scout priorities and watchlist
-    players marked "outside your filters", as on the page."""
+    players marked "outside your filters", as on the page. Past games (owner 2026-12-07, N65):
+    a Reports sheet after Games -- one row per scout report at the games shown, with the
+    scout's full comments (`comments`: submission id -> text)."""
     import io
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -385,6 +404,27 @@ def workbook(data: dict, keys: list[str], pids: set | None = None, filters: str 
     for col, w in zip("ABCDEFGH", (14, 13, 26, 26, 24, 22, 20, 16)):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A4"
+
+    if any("reports" in g for g in games):
+        rp = wb.create_sheet("Reports")
+        rp.append(["Date", "Game", "Scout", "Live / Video", "Player", "Position", "Verdict", "Grade",
+                   "Game Overall", "Scout's comments"])
+        for c in rp[1]:
+            c.font, c.fill = bold, head_fill
+        for g in games:
+            at = when(g)
+            for r in g.get("reports") or []:
+                pid = None if r.get("pid") is None else str(r["pid"])
+                p = data["players"].get(pid) if pid else None
+                gp = (g.get("gp") or {}).get(pid) if pid else None
+                rp.append([at.strftime("%a %d %b"), f"{g['home']} v {g['away']}", r.get("s") or "", r.get("how") or "",
+                           r.get("p") or "", (p or {}).get("pos") or "", r.get("v") or "", r.get("grade") or "",
+                           f"{gp}%" if gp is not None else "", (comments or {}).get(r.get("sid")) or ""])
+                for c in rp[rp.max_row]:
+                    c.alignment = wrap
+        for col, w in zip("ABCDEFGHIJ", (12, 30, 16, 10, 22, 16, 11, 7, 12, 80)):
+            rp.column_dimensions[col].width = w
+        rp.freeze_panes = "A2"
 
     from lofc.core.fixtures import REGIONS
     order = REGIONS + ["Region unknown"]
@@ -435,7 +475,7 @@ def _need_assign(user: WebUser) -> None:
 @router.get("/api/fixtures")
 async def fixtures_json(win: str = "7", user: WebUser = Depends(current_user)):
     if win not in WINDOWS:
-        raise HTTPException(status_code=400, detail="win must be 7, 14 or past")
+        raise HTTPException(status_code=400, detail="win must be 7, 14, past7, past14 or past")
     return JSONResponse(await run_in_threadpool(build, win, user))
 
 
@@ -448,7 +488,10 @@ async def fixtures_xlsx(win: str = "7", keys: str = "", pids: str = "", f: str =
     data = await run_in_threadpool(build, win if win in WINDOWS else "7", user)
     order = [k for k in keys.split(",") if k] or [g["key"] for g in data["games"]]
     chosen = {p for p in pids.split(",") if p} if pids else None
-    body = await run_in_threadpool(workbook, data, order, chosen, f[:300])
+    shown = set(order)
+    sids = [r["sid"] for g in data["games"] if g["key"] in shown for r in g.get("reports") or [] if r.get("sid")]
+    notes = await run_in_threadpool(_comments, sids) if sids else {}
+    body = await run_in_threadpool(workbook, data, order, chosen, f[:300], notes)
     return Response(body, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": csv_disposition(f"Fixtures {pd.Timestamp.now().date()}.xlsx")})
 
