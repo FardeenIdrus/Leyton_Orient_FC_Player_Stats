@@ -4467,15 +4467,6 @@ def fixtures_player_link_and_past(s, w):
     # game under a scout shows his reports and the standouts not reported
     s.step("fixtures: past By scout", lambda p: p.locator('#fx-by [data-b="scout"]').click(timeout=3000))
     s.note("fixtures: past By scout uses game rows", None if s.page.locator("#fx-list table.fx-bys tr.fx-row").count() else "no game rows")
-    # owner 2026-12-07 (N65): Covered only, OFF by default (nothing hidden without asking); on hides
-    # the not-covered games
-    groups = lambda: s.page.locator("#fx-list .fx-scout-h b").all_inner_texts()
-    s.note("fixtures: Covered only is off by default", None if s.page.locator("#fx-cov").is_visible()
-           and s.page.get_attribute("#fx-cov", "aria-checked") == "false" else "switch missing or on")
-    s.note("fixtures: Covered only off shows Not covered", None if "Not covered" in groups() else str(groups()))
-    s.step("fixtures: Covered only on", lambda p: p.locator("#fx-cov").click(timeout=3000))
-    s.note("fixtures: Covered only on hides Not covered", None if s.page.get_attribute("#fx-cov", "aria-checked") == "true"
-           and "Not covered" not in groups() else str(groups()))
     x3 = s.page.evaluate("() => document.querySelector('#fx-xl')?.href || ''")
     r3 = s.page.request.get(x3) if x3 else None
     if r3 is not None and r3.status == 200 and r3.body()[:2] == b"PK":
@@ -4488,7 +4479,6 @@ def fixtures_player_link_and_past(s, w):
         s.note("fixtures: past Excel has a Reports sheet", None if sheets[:2] == ["Games", "Reports"] else str(sheets))
     else:
         s.note("fixtures: past Excel downloads", str(r3.status if r3 else "no link"))
-    s.step("fixtures: Covered only off again", lambda p: p.locator("#fx-cov").click(timeout=3000))
     first_scout = s.page.evaluate("() => { const h = document.querySelector('#fx-list .fx-scout-h b'); return h ? h.textContent : ''; }")
     if first_scout and first_scout != "Not covered":
         s.step("fixtures: open a scout's past game", lambda p: p.locator("#fx-list table.fx-bys").first.locator("tr.fx-row").first.click(timeout=3000))

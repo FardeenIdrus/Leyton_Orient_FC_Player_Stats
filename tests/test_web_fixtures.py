@@ -514,9 +514,8 @@ def test_past_excel_has_a_reports_sheet_with_the_scouts_full_comments():
     assert "Reports" not in load_workbook(BytesIO(api.workbook(d2, ["m:1"]))).sheetnames
 
 
-def test_past_games_page_has_days_covered_only_and_open_report():
-    """Owner 2026-12-07 (N65, mockup approved): Past games with 7 / 14 / 21 days; a Covered only
-    switch in By scout (off by default, owner 2026-12-07; on hides the not-covered games); his reports show
+def test_past_games_page_has_days_and_open_report():
+    """Owner 2026-12-07 (N65, mockup approved): Past games with 7 / 14 / 21 days; his reports show
     Verdict, Grade, Season Overall, Game Overall and an Open report button."""
     from pathlib import Path
     import lofc.web
@@ -526,10 +525,10 @@ def test_past_games_page_has_days_covered_only_and_open_report():
     assert ">Past games<" in html and "Past 3 weeks" not in html and "Past 3 weeks" not in js
     for w, l in (("past7", "7 days"), ("past14", "14 days"), ("past", "21 days")):
         assert f'data-d="{w}"' in html and l in html
-    assert 'id="fx-cov"' in html and "Covered only" in html
-    # owner 2026-12-07: OFF by default -- not-covered games are never hidden without asking
-    assert '<button type="button" class="switch fx-cov" id="fx-cov" role="switch" aria-checked="false" hidden>' in html
-    assert "covOnly = false" in js and "covOnly = st.cov === '1'" in js
+    # owner 2026-12-07: the Covered only switch was removed -- it hid games a scout watched
+    # without writing a report; Scouts -> "Any covered" already does the job
+    for gone in ("fx-cov", "Covered only", "covOnly"):
+        assert gone not in html and gone not in js, gone
     for t in ("<th>Grade</th>", "<th>Season Overall</th>", "<th>Game Overall</th>", "Open report",
               "/scout-reports?open="):
         assert t in js, t

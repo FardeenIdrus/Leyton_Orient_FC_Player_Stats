@@ -96,9 +96,6 @@
 .fx-listbar[hidden]{display:none}
 .fx-listctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .fx-statusbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.fx-cov{font:inherit;font-size:15px;border:0;background:none;padding:0 6px 0 0;color:var(--ink)}
-.fx-cov[hidden]{display:none}
-.fx-cov:focus-visible i{outline:2px solid var(--orient);outline-offset:2px}
 .fx-inl{font-size:15px;color:var(--muted)}
 #v-fixtures .fx-sort{height:40px;width:auto}
 .fx-status{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:16px;color:var(--muted)}
